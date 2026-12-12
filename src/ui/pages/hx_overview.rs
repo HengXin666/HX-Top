@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::glib;
@@ -16,6 +16,8 @@ use super::hx_page::ResHxPage;
 use super::hx_render::{self, HxData};
 
 const TOP_PROBLEMS: usize = 4;
+/// A network interface stays listed this long after its last byte of traffic
+const NIC_QUIET: Duration = Duration::from_secs(30);
 /// libadwaita palette: blue 3, teal, green 4, yellow 5, purple 3
 const PALETTE: [(f64, f64, f64); TOP_GROUPS] = [
     (0.208, 0.518, 0.894),
@@ -64,11 +66,16 @@ pub struct Overview {
     bar_values: Rc<RefCell<Vec<f64>>>,
     legend: gtk::Grid,
     legend_names: RefCell<Vec<String>>,
-    legend_labels: RefCell<Vec<gtk::Label>>,
+    /// per legend entry: the entry (for its tooltip) and its size label
+    legend_labels: RefCell<Vec<(gtk::Box, gtk::Label)>>,
     gpu_list: gtk::Box,
     disk_list: gtk::Box,
     net_list: gtk::Box,
-    lines: RefCell<HashMap<String, gtk::Label>>,
+    /// device line per key: the whole row (to hide it) and its value label
+    lines: RefCell<HashMap<String, (gtk::Box, gtk::Label)>>,
+    /// when each interface last moved a byte
+    nic_seen: RefCell<HashMap<String, Instant>>,
+    net_empty: gtk::Label,
     prev_cpu: RefCell<Vec<Option<(u64, u64)>>>,
     prev_io: RefCell<HashMap<String, (Option<u64>, Option<u64>, Instant)>>,
     mem: Cell<Option<(u64, u64, u64, u64)>>,
@@ -111,8 +118,22 @@ fn set_if_changed(label: &gtk::Label, text: &str) {
     }
 }
 
+/// A size whose number and unit never wrap onto separate lines
+fn size(b: u64) -> String {
+    bytes(b).replace(' ', "\u{a0}")
+}
+
+/// "35 / 62 GB" when both sides share a unit, else "512 MB / 2.0 GB"
+fn used_of(used: u64, total: u64) -> String {
+    let (u, t) = (size(used), size(total));
+    match (u.split_once('\u{a0}'), t.split_once('\u{a0}')) {
+        (Some((un, uu)), Some((_, tu))) if uu == tu => format!("{un}\u{a0}/\u{a0}{t}"),
+        _ => format!("{u}\u{a0}/\u{a0}{t}"),
+    }
+}
+
 fn rate(v: f64) -> String {
-    format!("{}/s", bytes(v as u64))
+    format!("{}/s", size(v as u64))
 }
 
 impl Overview {
@@ -158,6 +179,10 @@ impl Overview {
         let (gpu_card, gpu_list) = card("显卡");
         let (disk_card, disk_list) = card("磁盘读写");
         let (net_card, net_list) = card("网络");
+        let net_empty = gtk::Label::new(Some("没有正在收发数据的网卡"));
+        net_empty.set_xalign(0.0);
+        net_empty.add_css_class("dim-label");
+        net_list.append(&net_empty);
         let row2 = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         row2.set_homogeneous(true);
         row2.append(&gpu_card);
@@ -258,6 +283,8 @@ impl Overview {
             disk_list,
             net_list,
             lines: RefCell::default(),
+            nic_seen: RefCell::default(),
+            net_empty,
             prev_cpu: RefCell::default(),
             prev_io: RefCell::default(),
             mem: Cell::default(),
@@ -269,28 +296,29 @@ impl Overview {
         })
     }
 
-    /// A name/value line in one of the lists, created on first use and updated in place after
-    fn line(&self, list: &gtk::Box, key: &str, name: &str, value: &str) {
+    /// A device in one of the lists: its name on one line and the value below, so a long name
+    /// never squeezes the value; created on first use and updated in place after
+    fn line(&self, list: &gtk::Box, key: &str, name: &str, value: &str) -> gtk::Box {
         let mut lines = self.lines.borrow_mut();
-        let label = lines.entry(key.to_string()).or_insert_with(|| {
-            // both sides ellipsize, so a narrow window shrinks the line instead of overflowing
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let (row, label) = lines.entry(key.to_string()).or_insert_with(|| {
+            let row = gtk::Box::new(gtk::Orientation::Vertical, 0);
             let n = gtk::Label::new(Some(name));
             n.set_xalign(0.0);
-            n.set_hexpand(true);
             n.set_ellipsize(gtk::pango::EllipsizeMode::End);
             n.set_tooltip_text(Some(name));
             n.add_css_class("dim-label");
+            n.add_css_class("caption");
             let v = gtk::Label::new(None);
-            v.set_xalign(1.0);
-            v.set_ellipsize(gtk::pango::EllipsizeMode::Start);
+            v.set_xalign(0.0);
+            v.set_wrap(true);
             v.add_css_class("numeric");
             row.append(&n);
             row.append(&v);
             list.append(&row);
-            v
+            (row, v)
         });
         set_if_changed(label, value);
+        row.clone()
     }
 
     fn io_rates(&self, key: &str, a: Option<u64>, b: Option<u64>) -> (Option<f64>, Option<f64>) {
@@ -346,7 +374,7 @@ impl Overview {
                 parts.push(format!("{:.0}%", u * 100.0));
             }
             if let (Some(used), Some(total)) = (g.used_vram, g.total_vram) {
-                parts.push(format!("显存 {} / {}", bytes(used), bytes(total)));
+                parts.push(format!("显存 {}", used_of(used, total)));
             }
             let value = if parts.is_empty() {
                 "-".to_string()
@@ -368,14 +396,30 @@ impl Overview {
                 &value,
             );
         }
+        let now = Instant::now();
+        let mut any_nic = false;
         for n in &tick.nics {
             let (rx, tx) = self.io_rates(&format!("nic|{}", n.name), n.a, n.b);
             let value = match (rx, tx) {
-                (Some(rx), Some(tx)) => format!("下行 {} · 上行 {}", rate(rx), rate(tx)),
+                (Some(rx), Some(tx)) => {
+                    if rx + tx > 0.0 {
+                        self.nic_seen.borrow_mut().insert(n.name.clone(), now);
+                    }
+                    format!("↓ {} · ↑ {}", rate(rx), rate(tx))
+                }
                 _ => "-".into(),
             };
-            self.line(&self.net_list, &format!("nic|{}", n.name), &n.name, &value);
+            // interfaces without recent traffic (unplugged ports, idle adapters) only add noise
+            let active = self
+                .nic_seen
+                .borrow()
+                .get(&n.name)
+                .is_some_and(|t| now.duration_since(*t) < NIC_QUIET);
+            let row = self.line(&self.net_list, &format!("nic|{}", n.name), &n.name, &value);
+            row.set_visible(active);
+            any_nic |= active;
         }
+        self.net_empty.set_visible(!any_nic);
     }
 
     fn update_bar(&self) {
@@ -387,11 +431,9 @@ impl Overview {
         set_if_changed(
             &self.mem_value,
             &format!(
-                "内存 {}/{} · 交换 {}/{}",
-                bytes(used_ram),
-                bytes(total),
-                bytes(used_swap),
-                bytes(swap_total)
+                "内存 {} · 交换 {}",
+                used_of(used_ram, total),
+                used_of(used_swap, swap_total)
             ),
         );
         // segment widths split the used part of RAM plus swap by each group's share of process memory
@@ -420,8 +462,10 @@ impl Overview {
         if *self.legend_names.borrow() != names {
             self.rebuild_legend(&names);
         }
-        for (label, (name, b)) in self.legend_labels.borrow().iter().zip(&shares) {
-            set_if_changed(label, &format!("{name}  {}", bytes(*b)));
+        for ((item, label), (name, b)) in self.legend_labels.borrow().iter().zip(&shares) {
+            let value = size(*b);
+            set_if_changed(label, &value);
+            item.set_tooltip_text(Some(&format!("{name}: {value}")));
         }
         *self.shares.borrow_mut() = shares;
         self.update_bar();
@@ -472,7 +516,7 @@ impl Overview {
             self.legend.remove(&child);
         }
         let mut labels = Vec::new();
-        for (i, _) in names.iter().enumerate() {
+        for (i, name) in names.iter().enumerate() {
             let item = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             let dot = gtk::DrawingArea::new();
             dot.set_content_width(10);
@@ -494,16 +538,22 @@ impl Overview {
                 );
                 let _ = cr.fill();
             });
+            // the name gives way to the size; the full name is in the tooltip
+            let name_label = gtk::Label::new(Some(name));
+            name_label.set_xalign(0.0);
+            name_label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+            name_label.set_hexpand(true);
+            name_label.add_css_class("caption");
             let label = gtk::Label::new(None);
-            label.set_xalign(0.0);
-            label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-            label.set_hexpand(true);
+            label.set_xalign(1.0);
             label.add_css_class("caption");
+            label.add_css_class("numeric");
             item.append(&dot);
+            item.append(&name_label);
             item.append(&label);
             self.legend
                 .attach(&item, (i % 2) as i32, (i / 2) as i32, 1, 1);
-            labels.push(label);
+            labels.push((item, label));
         }
         *self.legend_names.borrow_mut() = names.to_vec();
         *self.legend_labels.borrow_mut() = labels;
