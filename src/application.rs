@@ -284,7 +284,10 @@ impl Application {
         // Translator credits. Replace "translator-credits" with your name/username, and optionally an email or URL.
         // One name per line, please do not remove previous names.
         about.set_translator_credits(&i18n("translator-credits"));
-        about.add_credit_section(Some("上游项目"), &["Resources https://github.com/nokyan/resources"]);
+        about.add_credit_section(
+            Some("上游项目"),
+            &["Resources https://github.com/nokyan/resources"],
+        );
 
         about.present(Some(&self.main_window()));
     }
@@ -308,9 +311,7 @@ impl Application {
         }
 
         if PROFILE == "Devel" {
-            info!(
-                "You are running a development version of HX-Top, things may be slow or break!"
-            );
+            info!("You are running a development version of HX-Top, things may be slow or break!");
         }
 
         ApplicationExtManual::run_with_args::<&str>(self, &[]);

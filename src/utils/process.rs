@@ -268,10 +268,7 @@ impl Process {
         affinity: I,
     ) -> Result<()> {
         let adjust_path = if *IS_FLATPAK {
-            format!(
-                "{}/libexec/hx-top/hx-top-adjust",
-                FLATPAK_APP_PATH.as_str()
-            )
+            format!("{}/libexec/hx-top/hx-top-adjust", FLATPAK_APP_PATH.as_str())
         } else {
             format!("{LIBEXECDIR}/hx-top-adjust")
         };
@@ -310,10 +307,7 @@ impl Process {
         let action_string = action.to_string();
 
         let kill_path = if *IS_FLATPAK {
-            format!(
-                "{}/libexec/hx-top/hx-top-kill",
-                FLATPAK_APP_PATH.as_str()
-            )
+            format!("{}/libexec/hx-top/hx-top-kill", FLATPAK_APP_PATH.as_str())
         } else {
             format!("{LIBEXECDIR}/hx-top-kill")
         };
