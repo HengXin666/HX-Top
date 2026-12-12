@@ -107,6 +107,9 @@ struct FrameStats {
     paint_started: i64,
     worst_layout: i64,
     worst_paint: i64,
+    /// longest the main loop was busy, seen as a late 5 ms timer
+    worst_stall: i64,
+    stalls: u32,
 }
 
 /// With HX_TOP_FRAME_STATS set, print frame pacing every 5 s: fps, the worst gap between frames,
@@ -117,6 +120,19 @@ fn frame_stats(window: &MainWindow) {
     }
     let stats = Rc::new(std::cell::Cell::new(FrameStats::default()));
     let now = || glib::monotonic_time();
+    // a frame gap with an idle main loop is the compositor's; with a stall it is ours
+    let s = stats.clone();
+    let mut expected = now() + 5_000;
+    glib::timeout_add_local(Duration::from_millis(5), move || {
+        let t = now();
+        let late = t - expected;
+        let mut v = s.get();
+        v.worst_stall = v.worst_stall.max(late);
+        v.stalls += u32::from(late > 20_000);
+        s.set(v);
+        expected = t + 5_000;
+        glib::ControlFlow::Continue
+    });
     window.connect_realize(glib::clone!(
         #[strong]
         stats,
@@ -160,19 +176,25 @@ fn frame_stats(window: &MainWindow) {
         if t - v.start >= 5_000_000 {
             let secs = (t - v.start) as f64 / 1e6;
             eprintln!(
-                "frame-stats fps={:.1} worst_gap_ms={:.1} gaps_over_25ms={} frames={} worst_layout_ms={:.1} worst_paint_ms={:.1}",
+                "frame-stats fps={:.1} worst_gap_ms={:.1} gaps_over_25ms={} frames={} worst_layout_ms={:.1} worst_paint_ms={:.1} worst_stall_ms={:.1} stalls_over_20ms={}",
                 f64::from(v.frames) / secs,
                 v.worst_gap as f64 / 1e3,
                 v.slow,
                 v.frames,
                 v.worst_layout as f64 / 1e3,
-                v.worst_paint as f64 / 1e3
+                v.worst_paint as f64 / 1e3,
+                v.worst_stall as f64 / 1e3,
+                v.stalls
             );
             v = FrameStats {
                 start: t,
                 last: t,
+                layout_started: v.layout_started,
+                paint_started: v.paint_started,
                 ..FrameStats::default()
             };
+            stats.set(v);
+            return glib::ControlFlow::Continue;
         }
         stats.set(v);
         glib::ControlFlow::Continue
