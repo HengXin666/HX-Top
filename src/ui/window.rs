@@ -264,6 +264,7 @@ impl MainWindow {
         }
 
         imp.resources_sidebar.set_stack(&imp.content_stack);
+        crate::ui::hx_driver::install(self);
 
         if ARGS.disable_process_monitoring {
             self.remove_page(imp.apps_page.child().downcast_ref().unwrap());
@@ -390,7 +391,7 @@ impl MainWindow {
         }
     }
 
-    fn get_selected_page(&self) -> Option<Widget> {
+    pub(crate) fn get_selected_page(&self) -> Option<Widget> {
         self.imp()
             .content_stack
             .visible_child()
@@ -580,7 +581,9 @@ impl MainWindow {
             battery_data.push(BatteryData::new(path));
         }
 
-        let process_data = if ARGS.disable_process_monitoring {
+        let process_data = if ARGS.disable_process_monitoring
+            || !crate::ui::hx_driver::upstream_processes_wanted()
+        {
             Vec::new()
         } else {
             Process::all_data()
@@ -649,11 +652,15 @@ impl MainWindow {
          * Apps and processes
          */
 
+        // process data is only gathered while the Apps or Processes page is shown
+        let have_processes = !process_data.is_empty();
         let mut apps_context = imp.apps_context.borrow_mut();
-        apps_context.refresh(process_data);
+        if have_processes {
+            apps_context.refresh(process_data);
+        }
 
         // if CTRL is held, don't update apps and processes like Windows Task Manager
-        if !imp.pause_updates.get() {
+        if have_processes && !imp.pause_updates.get() {
             trace!("Skipping visual apps and processes updates");
             imp.apps.refresh_apps_list(&apps_context);
             imp.processes.refresh_processes_list(&apps_context);
@@ -895,7 +902,8 @@ impl MainWindow {
             }
 
             // Total time before next ui refresh
-            let total_delay = SETTINGS.refresh_speed().ui_refresh_interval();
+            let total_delay = SETTINGS.refresh_speed().ui_refresh_interval()
+                * crate::ui::hx_driver::background_factor(self);
 
             // Reasonable timespan before total_delay ends to gather all data
             let gather_time = 0.2;
@@ -1231,7 +1239,7 @@ impl MainWindow {
         }
     }
 
-    fn add_page(
+    pub(crate) fn add_page(
         &self,
         widget: &impl IsA<Widget>,
         window_title: &str,

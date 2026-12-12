@@ -8,7 +8,7 @@ use serde::Serialize;
 use super::collector::{Proc, Snapshot};
 use super::format::{bytes, duration};
 use super::origin::{Attribution, SourceKind};
-use super::rules::{self, Safety};
+use super::rules::Safety;
 
 pub struct Thresholds {
     pub idle_min_bytes: u64,
@@ -70,14 +70,14 @@ pub struct Problem {
     pub end_pids: Vec<i32>,
 }
 
-fn name_of(p: &Proc) -> String {
-    rules::match_rule(&p.info)
+fn name_of(p: &Proc, a: &Attribution) -> String {
+    a.rule
         .map(|r| r.title.to_string())
         .unwrap_or_else(|| p.info.exe_name().to_string())
 }
 
-fn advice(p: &Proc) -> (String, Option<Safety>) {
-    match rules::match_rule(&p.info) {
+fn advice(a: &Attribution) -> (String, Option<Safety>) {
+    match a.rule {
         Some(r) => (
             format!("{}: {}", r.safety.label(), r.advice),
             Some(r.safety),
@@ -86,14 +86,14 @@ fn advice(p: &Proc) -> (String, Option<Safety>) {
     }
 }
 
-fn is_keep(p: &Proc) -> bool {
-    rules::match_rule(&p.info).is_some_and(|r| r.safety == Safety::Keep)
+fn is_keep(a: &Attribution) -> bool {
+    a.rule.is_some_and(|r| r.safety == Safety::Keep)
 }
 
 /// Memory of a desktop app the user opened (browser tabs, Clash Verge) is that app's business,
 /// and processes that are agents, editors or terminals themselves are not leftovers
-fn skip_for_memory(p: &Proc, a: &Attribution) -> bool {
-    is_keep(p) || a.is_source || a.source.kind == SourceKind::App
+fn skip_for_memory(a: &Attribution) -> bool {
+    is_keep(a) || a.is_source || a.source.kind == SourceKind::App
 }
 
 /// Recent CPU share: the history window when it is long enough, else the lifetime average
@@ -135,15 +135,15 @@ pub fn detect(
         if p.mem_bytes() >= t.idle_min_bytes
             && p.age_secs >= t.idle_min_age_secs
             && recent.is_some_and(|c| c <= t.idle_max_cpu)
-            && !skip_for_memory(p, &attrs[&p.info.pid])
+            && !skip_for_memory(&attrs[&p.info.pid])
         {
             let (source, workspace) = ctx(p);
-            let (recommendation, safety) = advice(p);
+            let (recommendation, safety) = advice(&attrs[&p.info.pid]);
             out.push(Problem {
                 kind: ProblemKind::IdleHeavy,
                 summary: format!(
                     "「{}」几乎不用 CPU, 却占着 {}",
-                    name_of(p),
+                    name_of(p, &attrs[&p.info.pid]),
                     bytes(p.mem_bytes())
                 ),
                 source,
@@ -161,7 +161,7 @@ pub fn detect(
 
     let mut dups: HashMap<(String, String), Vec<&Proc>> = HashMap::new();
     for p in snap.procs.values().filter(mine) {
-        if p.info.cmdline.is_empty() || skip_for_memory(p, &attrs[&p.info.pid]) {
+        if p.info.cmdline.is_empty() || skip_for_memory(&attrs[&p.info.pid]) {
             continue;
         }
         let parent_same = snap
@@ -192,12 +192,12 @@ pub fn detect(
         ps.sort_by(|a, b| a.age_secs.total_cmp(&b.age_secs));
         let keep = ps[0];
         let (source, workspace) = ctx(keep);
-        let (rule_advice, safety) = advice(keep);
+        let (rule_advice, safety) = advice(&attrs[&keep.info.pid]);
         out.push(Problem {
             kind: ProblemKind::Duplicate,
             summary: format!(
                 "同一个「{}」在 {} 开了 {} 份, 一共占 {}",
-                name_of(keep),
+                name_of(keep, &attrs[&keep.info.pid]),
                 if workspace == "-" {
                     place
                 } else {
@@ -227,7 +227,7 @@ pub fn detect(
             continue;
         };
         let (source, workspace) = ctx(p);
-        let (recommendation, safety) = advice(p);
+        let (recommendation, safety) = advice(&attrs[&p.info.pid]);
         let span = match p.cpu_window {
             Some((_, secs)) if secs >= t.cpu_min_window_secs => {
                 format!("最近 {}", duration(secs))
@@ -238,7 +238,7 @@ pub fn detect(
             kind: ProblemKind::SustainedCpu,
             summary: format!(
                 "「{}」{span}平均占用 {:.0}% 的一个核心",
-                name_of(p),
+                name_of(p, &attrs[&p.info.pid]),
                 share * 100.0
             ),
             source,
@@ -249,7 +249,7 @@ pub fn detect(
             cpu_percent: share * 100.0,
             recommendation,
             safety,
-            end_pids: if p.info.uid == snap.own_uid && !is_keep(p) {
+            end_pids: if p.info.uid == snap.own_uid && !is_keep(&attrs[&p.info.pid]) {
                 vec![p.info.pid]
             } else {
                 Vec::new()

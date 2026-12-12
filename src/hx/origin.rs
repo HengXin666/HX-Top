@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::collector::Snapshot;
 use super::procfs::ProcInfo;
+use super::rules::{Rule, match_rule};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -203,7 +204,11 @@ fn is_reaper(p: &ProcInfo) -> bool {
 }
 
 /// Walk up the parent chain to the nearest agent, IDE or terminal; fall back to the systemd unit
-pub fn find_source(snap: &Snapshot, pid: i32) -> (Source, Vec<i32>) {
+pub fn find_source(
+    snap: &Snapshot,
+    sources: &HashMap<i32, Source>,
+    pid: i32,
+) -> (Source, Vec<i32>) {
     let mut chain = Vec::new();
     let mut cur = snap.procs.get(&pid).map(|p| p.info.ppid);
     while let Some(ppid) = cur {
@@ -211,11 +216,11 @@ pub fn find_source(snap: &Snapshot, pid: i32) -> (Source, Vec<i32>) {
             break;
         };
         chain.push(ppid);
-        if let Some(mut src) = classify_source(&parent.info) {
+        if let Some(mut src) = sources.get(&ppid).cloned() {
             // helpers of one app (VS Code's pty host, extension host) roll up to its topmost process
             let mut top = parent;
             while let Some(up) = snap.procs.get(&top.info.ppid) {
-                match classify_source(&up.info) {
+                match sources.get(&up.info.pid) {
                     Some(s) if s.name == src.name && chain.len() < 64 => {
                         chain.push(up.info.pid);
                         src.pid = Some(up.info.pid);
@@ -351,6 +356,8 @@ impl RepoCache {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Attribution {
+    #[serde(skip)]
+    pub rule: Option<&'static Rule>,
     pub source: Source,
     /// Ancestors from the parent up to the source
     pub chain: Vec<i32>,
@@ -384,14 +391,20 @@ pub fn group_id(source: &Source, ws: &Workspace) -> String {
 }
 
 pub fn attribute(snap: &Snapshot, repos: &mut RepoCache) -> BTreeMap<i32, Attribution> {
+    let sources: HashMap<i32, Source> = snap
+        .procs
+        .values()
+        .filter_map(|p| classify_source(&p.info).map(|s| (p.info.pid, s)))
+        .collect();
     snap.procs
         .values()
         .map(|p| {
-            let (source, chain) = find_source(snap, p.info.pid);
+            let (source, chain) = find_source(snap, &sources, p.info.pid);
             let workspace = repos.workspace(p.info.cwd.as_deref());
             let group_id = group_id(&source, &workspace);
             let attr = Attribution {
-                is_source: classify_source(&p.info).is_some(),
+                rule: match_rule(&p.info),
+                is_source: sources.contains_key(&p.info.pid),
                 source,
                 chain,
                 workspace,

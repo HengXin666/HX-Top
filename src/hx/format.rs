@@ -8,10 +8,11 @@ pub fn bytes(b: u64) -> String {
         v /= 1024.0;
         i += 1;
     }
-    if i == 0 {
-        format!("{b} B")
-    } else {
-        format!("{v:.1} {}", UNITS[i])
+    // fewer digits for large values keeps the text steady between refreshes
+    match (i, v < 10.0) {
+        (0, _) => format!("{b} B"),
+        (_, true) => format!("{v:.1} {}", UNITS[i]),
+        (_, false) => format!("{v:.0} {}", UNITS[i]),
     }
 }
 
@@ -33,6 +34,7 @@ mod tests {
     fn sizes_and_durations_read_naturally() {
         assert_eq!(bytes(512), "512 B");
         assert_eq!(bytes(3 << 30), "3.0 GB");
+        assert_eq!(bytes(585 << 20), "585 MB");
         assert_eq!(duration(42.0), "42 秒");
         assert_eq!(duration(3.0 * 3600.0 + 120.0), "3 小时 2 分");
     }

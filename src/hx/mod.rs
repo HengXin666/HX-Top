@@ -77,7 +77,7 @@ impl Analysis {
         if self.attrs[&pid].is_source {
             return Some("是来源本身 (Agent, 编辑器或终端)");
         }
-        match rules::match_rule(&p.info) {
+        match self.attrs[&pid].rule {
             Some(r) if r.safety == Safety::Keep && r.id != "shell" => Some("属于桌面或系统组件"),
             _ => None,
         }
