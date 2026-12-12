@@ -667,14 +667,20 @@ impl MainWindow {
         let have_processes = !process_data.is_empty();
         let mut apps_context = imp.apps_context.borrow_mut();
         if have_processes {
+            let started = Instant::now();
             apps_context.refresh(process_data);
+            trace!("Apps context refresh took {:.2?}", started.elapsed());
         }
 
-        // if CTRL is held, don't update apps and processes like Windows Task Manager
+        // if CTRL is held, don't update apps and processes like Windows Task Manager;
+        // only the list on screen is updated, the other catches up when it is shown
         if have_processes && !imp.pause_updates.get() {
-            trace!("Skipping visual apps and processes updates");
-            imp.apps.refresh_apps_list(&apps_context);
-            imp.processes.refresh_processes_list(&apps_context);
+            let selected = self.get_selected_page();
+            if selected.as_ref().is_some_and(|p| p.is::<ResApplications>()) {
+                imp.apps.refresh_apps_list(&apps_context);
+            } else if selected.as_ref().is_some_and(|p| p.is::<ResProcesses>()) {
+                imp.processes.refresh_processes_list(&apps_context);
+            }
         }
 
         /*
