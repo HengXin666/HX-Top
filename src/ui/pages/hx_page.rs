@@ -11,11 +11,13 @@ use gtk::glib;
 
 use crate::hx::kill::{self, Target};
 
+use super::hx_overview::Overview;
 use super::hx_render::HxData;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum HxPageKind {
     #[default]
+    Overview,
     Problems,
     Origins,
 }
@@ -23,6 +25,7 @@ pub enum HxPageKind {
 impl HxPageKind {
     pub fn tab_id(self) -> &'static str {
         match self {
+            HxPageKind::Overview => "overview",
             HxPageKind::Problems => "problems",
             HxPageKind::Origins => "origins",
         }
@@ -30,6 +33,7 @@ impl HxPageKind {
 
     pub fn title(self) -> &'static str {
         match self {
+            HxPageKind::Overview => "总览",
             HxPageKind::Problems => "问题清单",
             HxPageKind::Origins => "来源",
         }
@@ -37,6 +41,7 @@ impl HxPageKind {
 
     fn icon(self) -> &'static str {
         match self {
+            HxPageKind::Overview => "view-grid-symbolic",
             HxPageKind::Problems => "dialog-warning-symbolic",
             HxPageKind::Origins => "system-processes-symbolic",
         }
@@ -44,6 +49,7 @@ impl HxPageKind {
 
     fn ord(self) -> u32 {
         match self {
+            HxPageKind::Overview => super::OVERVIEW_PRIMARY_ORD,
             HxPageKind::Problems => super::PROBLEMS_PRIMARY_ORD,
             HxPageKind::Origins => super::ORIGINS_PRIMARY_ORD,
         }
@@ -73,6 +79,7 @@ mod imp {
         pub rows: RefCell<HashMap<String, gtk::Widget>>,
         pub built_at: Cell<Option<Instant>>,
         pub latest: RefCell<Option<Rc<HxData>>>,
+        pub overview: RefCell<Option<Rc<Overview>>>,
         pub expanded: RefCell<HashSet<String>>,
         /// Member rows of expanded origin groups
         pub members: RefCell<HashMap<String, Vec<adw::ActionRow>>>,
@@ -116,6 +123,7 @@ mod imp {
                 rows: RefCell::default(),
                 built_at: Cell::default(),
                 latest: RefCell::default(),
+                overview: RefCell::default(),
                 expanded: RefCell::default(),
                 members: RefCell::default(),
                 uses_progress_bar: Cell::new(false),
@@ -183,7 +191,17 @@ impl ResHxPage {
         imp.set_tab_name(kind.title());
         *imp.icon.borrow_mut() = ThemedIcon::new(kind.icon()).into();
         imp.primary_ord.set(kind.ord());
+        if kind == HxPageKind::Overview {
+            let overview = Overview::new();
+            imp.stack.add_named(&overview.root, Some("overview"));
+            imp.stack.set_visible_child_name("overview");
+            *imp.overview.borrow_mut() = Some(overview);
+        }
         page
+    }
+
+    pub fn overview(&self) -> Option<Rc<Overview>> {
+        self.imp().overview.borrow().clone()
     }
 
     pub fn kind(&self) -> HxPageKind {
@@ -234,8 +252,8 @@ impl ResHxPage {
         }
         if groups.is_empty() {
             imp.empty.set_title(match self.kind() {
-                HxPageKind::Problems => "暂时没有需要处理的进程",
                 HxPageKind::Origins => "没有读到进程",
+                _ => "暂时没有需要处理的进程",
             });
             imp.empty
                 .set_description(Some("这一页打开时每隔几秒检查一次, 关掉窗口就不再占用资源"));

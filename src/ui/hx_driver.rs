@@ -7,13 +7,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use adw::subclass::prelude::*;
 use gtk::gdk;
 use gtk::glib::{self, timeout_future};
+use log::debug;
 
 use crate::hx::collector::Collector;
 use crate::hx::origin::RepoCache;
 use crate::hx::problems::{self, CrashGroup};
 use crate::hx::{Analysis, ports};
+use crate::ui::pages::hx_overview::Overview;
 use crate::ui::pages::hx_page::{HxPageKind, ResHxPage};
 use crate::ui::pages::hx_render::{self, HxData};
 use crate::ui::window::MainWindow;
@@ -93,11 +96,133 @@ impl Worker {
     }
 }
 
+#[derive(Default, Clone, Copy)]
+struct FrameStats {
+    start: i64,
+    last: i64,
+    frames: u32,
+    worst_gap: i64,
+    slow: u32,
+    layout_started: i64,
+    paint_started: i64,
+    worst_layout: i64,
+    worst_paint: i64,
+}
+
+/// With HX_TOP_FRAME_STATS set, print frame pacing every 5 s: fps, the worst gap between frames,
+/// and the worst layout and paint phase, so a slow frame can be told apart from a blocked main loop
+fn frame_stats(window: &MainWindow) {
+    if std::env::var_os("HX_TOP_FRAME_STATS").is_none() {
+        return;
+    }
+    let stats = Rc::new(std::cell::Cell::new(FrameStats::default()));
+    let now = || glib::monotonic_time();
+    window.connect_realize(glib::clone!(
+        #[strong]
+        stats,
+        move |w| {
+            let Some(clock) = w.frame_clock() else {
+                return;
+            };
+            let s = stats.clone();
+            clock.connect_layout(move |_| {
+                let mut v = s.get();
+                v.layout_started = now();
+                s.set(v);
+            });
+            let s = stats.clone();
+            clock.connect_paint(move |_| {
+                let mut v = s.get();
+                v.paint_started = now();
+                v.worst_layout = v.worst_layout.max(v.paint_started - v.layout_started);
+                s.set(v);
+            });
+            let s = stats.clone();
+            clock.connect_after_paint(move |_| {
+                let mut v = s.get();
+                v.worst_paint = v.worst_paint.max(now() - v.paint_started);
+                s.set(v);
+            });
+        }
+    ));
+    window.add_tick_callback(move |_, clock| {
+        let t = clock.frame_time();
+        let mut v = stats.get();
+        if v.last > 0 {
+            let gap = t - v.last;
+            v.worst_gap = v.worst_gap.max(gap);
+            v.slow += u32::from(gap > 25_000);
+        } else {
+            v.start = t;
+        }
+        v.last = t;
+        v.frames += 1;
+        if t - v.start >= 5_000_000 {
+            let secs = (t - v.start) as f64 / 1e6;
+            eprintln!(
+                "frame-stats fps={:.1} worst_gap_ms={:.1} gaps_over_25ms={} frames={} worst_layout_ms={:.1} worst_paint_ms={:.1}",
+                f64::from(v.frames) / secs,
+                v.worst_gap as f64 / 1e3,
+                v.slow,
+                v.frames,
+                v.worst_layout as f64 / 1e3,
+                v.worst_paint as f64 / 1e3
+            );
+            v = FrameStats {
+                start: t,
+                last: t,
+                ..FrameStats::default()
+            };
+        }
+        stats.set(v);
+        glib::ControlFlow::Continue
+    });
+}
+
+/// The overview page when it is the one on screen
+pub fn visible_overview(window: &MainWindow) -> Option<Rc<Overview>> {
+    let page = window.get_selected_page()?.downcast::<ResHxPage>().ok()?;
+    (page.kind() == HxPageKind::Overview && !is_hidden(window.upcast_ref()))
+        .then(|| page.overview())
+        .flatten()
+}
+
+/// Switch the main stack and sidebar to the page with this tab id
+pub fn show_tab(window: &MainWindow, tab_id: &str) {
+    let imp = window.imp();
+    for page in imp.content_stack.pages().iter::<gtk::StackPage>().flatten() {
+        let Ok(toolbar) = page.child().downcast::<adw::ToolbarView>() else {
+            continue;
+        };
+        let id = toolbar
+            .content()
+            .map(|c| c.property::<glib::GString>("tab_id"))
+            .unwrap_or_default();
+        if id == tab_id {
+            imp.content_stack.set_visible_child(&toolbar);
+            imp.resources_sidebar
+                .set_selected_list_item_by_tab_id(tab_id);
+            return;
+        }
+    }
+}
+
 pub fn install(window: &MainWindow) {
+    frame_stats(window);
+    let overview = ResHxPage::new(HxPageKind::Overview);
     let problems = ResHxPage::new(HxPageKind::Problems);
     let origins = ResHxPage::new(HxPageKind::Origins);
+    window.add_page(&overview, HxPageKind::Overview.title(), "");
     window.add_page(&problems, HxPageKind::Problems.title(), "");
     window.add_page(&origins, HxPageKind::Origins.title(), "");
+    if let Some(o) = overview.overview() {
+        let weak = window.downgrade();
+        o.more_button.connect_clicked(move |_| {
+            if let Some(window) = weak.upgrade() {
+                show_tab(&window, HxPageKind::Problems.tab_id());
+            }
+        });
+    }
 
     let worker = Arc::new(Mutex::new(Worker::default()));
     let weak = window.downgrade();
@@ -123,7 +248,7 @@ pub fn install(window: &MainWindow) {
             );
             let visible = selected
                 .and_downcast::<ResHxPage>()
-                .filter(|p| *p == problems || *p == origins);
+                .filter(|p| *p == overview || *p == problems || *p == origins);
             let paused = is_hidden(window.upcast_ref());
             drop(window);
 
@@ -139,7 +264,7 @@ pub fn install(window: &MainWindow) {
             }
             last = Some((page.clone(), Instant::now()));
             let worker = worker.clone();
-            let with_crashes = page.kind() == HxPageKind::Problems;
+            let with_crashes = page.kind() != HxPageKind::Origins;
             let data = gtk::gio::spawn_blocking(move || {
                 worker.lock().map(|mut w| w.gather(with_crashes)).ok()
             })
@@ -147,7 +272,9 @@ pub fn install(window: &MainWindow) {
             .ok()
             .flatten();
             if let Some(data) = data {
+                let started = Instant::now();
                 hx_render::render(&page, Rc::new(data));
+                debug!("hx render {:?} took {:.2?}", page.kind(), started.elapsed());
             }
         }
     });

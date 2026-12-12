@@ -9,6 +9,7 @@ pub mod ports;
 pub mod problems;
 pub mod procfs;
 pub mod rules;
+pub mod shares;
 pub mod views;
 
 use std::collections::BTreeMap;

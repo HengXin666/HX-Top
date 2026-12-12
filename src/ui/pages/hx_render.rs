@@ -70,6 +70,11 @@ fn kind_hint(kind: ProblemKind) -> &'static str {
 pub fn render(page: &ResHxPage, data: Rc<HxData>) {
     page.set_latest(data.clone());
     match page.kind() {
+        HxPageKind::Overview => {
+            if let Some(o) = page.overview() {
+                o.apply_hx(page, &data);
+            }
+        }
         HxPageKind::Problems => render_problems(page, &data),
         HxPageKind::Origins => render_origins(page, &data),
     }
@@ -155,7 +160,7 @@ fn render_problems(page: &ResHxPage, data: &HxData) {
     page.replace_groups(layout, groups, rows);
 }
 
-fn problem_row(page: &ResHxPage, a: &Analysis, p: &Problem) -> adw::ActionRow {
+pub(crate) fn problem_row(page: &ResHxPage, a: &Analysis, p: &Problem) -> adw::ActionRow {
     let (title, subtitle) = problem_text(p);
     let row = adw::ActionRow::builder()
         .title(title)
