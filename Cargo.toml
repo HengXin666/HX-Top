@@ -1,10 +1,10 @@
 [package]
-name = "resources"
-version = "1.10.2"
-authors = ["nokyan <hello@nokyan.net>"]
+name = "hx-top"
+version = "0.1.0"
+authors = ["HengXin666", "nokyan <hello@nokyan.net>"]
 edition = "2024"
 rust-version = "1.85.0"
-homepage = "https://apps.gnome.org/app/net.nokyan.Resources/"
+homepage = "https://github.com/HengXin666/HX-Top"
 license = "GPL-3.0-or-later"
 
 [profile.dev]

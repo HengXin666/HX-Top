@@ -1,14 +1,14 @@
 project(
-  'resources',
+  'hx-top',
   'rust',
-  version: '1.10.2',
+  version: '0.1.0',
   meson_version: '>= 0.59',
 )
 
 i18n = import('i18n')
 gnome = import('gnome')
 
-base_id = 'net.nokyan.Resources'
+base_id = 'com.hengxin666.HXTop'
 
 dependency('glib-2.0', version: '>= 2.66')
 dependency('gio-2.0', version: '>= 2.66')

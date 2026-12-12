@@ -8,7 +8,7 @@ use crate::utils::IS_FLATPAK;
 use crate::utils::app::DATA_DIRS;
 
 use clap::Parser;
-use gettextrs::{LocaleCategory, gettext};
+use gettextrs::LocaleCategory;
 use gtk::{gio, glib};
 use log::trace;
 
@@ -92,7 +92,7 @@ pub fn main() {
     gettextrs::bindtextdomain(GETTEXT_PACKAGE, LOCALEDIR).expect("Unable to bind the text domain");
     gettextrs::textdomain(GETTEXT_PACKAGE).expect("Unable to switch to the text domain");
 
-    glib::set_application_name(&gettext("Resources"));
+    glib::set_application_name("HX-Top");
 
     let res = gio::Resource::load(RESOURCES_FILE).expect("Could not load gresource file");
     gio::resources_register(&res);

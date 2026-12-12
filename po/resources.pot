@@ -18,38 +18,38 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: data/net.nokyan.Resources.desktop.in.in:2
-#: data/net.nokyan.Resources.metainfo.xml.in.in:4 src/application.rs:265
+#: data/com.hengxin666.HXTop.desktop.in.in:2
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:4 src/application.rs:265
 #: data/resources/ui/window.ui:22
 msgid "Resources"
 msgstr ""
 
 #. Translators: The summary should be 35 characters or less according to Flathub appstream guidelines
-#: data/net.nokyan.Resources.desktop.in.in:3
-#: data/net.nokyan.Resources.metainfo.xml.in.in:5
+#: data/com.hengxin666.HXTop.desktop.in.in:3
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:5
 msgid "Keep an eye on system resources"
 msgstr ""
 
-#: data/net.nokyan.Resources.desktop.in.in:9
+#: data/com.hengxin666.HXTop.desktop.in.in:9
 msgid "System;Resources;Monitor;Processes;Usage;Task;Manager;CPU;RAM;Memory;GPU;"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:17
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:17
 msgid ""
 "Resources allows you to check the utilization of your system resources and "
 "control your running processes and apps. It’s designed to be user-friendly "
 "and feel right at home on a modern desktop by using GNOME’s libadwaita."
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:20
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:20
 msgid "Resources supports monitoring the following components:"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:24
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:24
 msgid "CPU"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:25
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:25
 #: src/ui/pages/applications/mod.rs:802 src/ui/pages/memory.rs:106
 #: src/ui/pages/memory.rs:191 src/ui/pages/processes/mod.rs:1078
 #: data/resources/ui/window.ui:176 data/resources/ui/window.ui:183
@@ -60,7 +60,7 @@ msgstr ""
 msgid "Memory"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:26
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:26
 #: src/ui/pages/applications/mod.rs:1175 src/ui/pages/gpu.rs:118
 #: src/ui/pages/processes/mod.rs:1462 src/ui/window.rs:454
 #: data/resources/ui/dialogs/app_dialog.ui:140
@@ -70,48 +70,48 @@ msgstr ""
 msgid "GPU"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:27
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:27
 #: data/resources/ui/dialogs/settings_dialog.ui:319
 msgid "Network Interfaces"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:28
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:28
 msgid "Storage Devices"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:29
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:29
 msgid "Batteries"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:51
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:51
 msgid "Apps page in light theme"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:55
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:55
 msgid "Processes page in dark theme"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:59
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:59
 msgid "Processor page in light theme"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:63
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:63
 msgid "Memory page in dark theme"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:67
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:67
 msgid "GPU page in light theme"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:71
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:71
 msgid "Drive page in dark theme"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:75
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:75
 msgid "Network Interface page in light theme"
 msgstr ""
 
-#: data/net.nokyan.Resources.metainfo.xml.in.in:79
+#: data/com.hengxin666.HXTop.metainfo.xml.in.in:79
 msgid "Battery page in dark theme"
 msgstr ""
 

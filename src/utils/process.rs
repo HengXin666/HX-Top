@@ -31,15 +31,15 @@ use super::{
 static COMPANION_PROCESS: LazyLock<Mutex<(ChildStdin, ChildStdout)>> = LazyLock::new(|| {
     let proxy_path = if *IS_FLATPAK {
         format!(
-            "{}/libexec/resources/resources-processes",
+            "{}/libexec/hx-top/hx-top-processes",
             FLATPAK_APP_PATH.as_str()
         )
     } else {
-        format!("{LIBEXECDIR}/resources-processes")
+        format!("{LIBEXECDIR}/hx-top-processes")
     };
 
     let child = if *IS_FLATPAK {
-        debug!("Spawning resources-processes in Flatpak mode ({proxy_path})");
+        debug!("Spawning hx-top-processes in Flatpak mode ({proxy_path})");
         Command::new(FLATPAK_SPAWN)
             .args(["--host", proxy_path.as_str()])
             .stdin(Stdio::piped())
@@ -48,7 +48,7 @@ static COMPANION_PROCESS: LazyLock<Mutex<(ChildStdin, ChildStdout)>> = LazyLock:
             .spawn()
             .unwrap()
     } else {
-        debug!("Spawning resources-processes in native mode ({proxy_path})");
+        debug!("Spawning hx-top-processes in native mode ({proxy_path})");
         Command::new(proxy_path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -269,11 +269,11 @@ impl Process {
     ) -> Result<()> {
         let adjust_path = if *IS_FLATPAK {
             format!(
-                "{}/libexec/resources/resources-adjust",
+                "{}/libexec/hx-top/hx-top-adjust",
                 FLATPAK_APP_PATH.as_str()
             )
         } else {
-            format!("{LIBEXECDIR}/resources-adjust")
+            format!("{LIBEXECDIR}/hx-top-adjust")
         };
 
         let affinity_string = affinity
@@ -311,11 +311,11 @@ impl Process {
 
         let kill_path = if *IS_FLATPAK {
             format!(
-                "{}/libexec/resources/resources-kill",
+                "{}/libexec/hx-top/hx-top-kill",
                 FLATPAK_APP_PATH.as_str()
             )
         } else {
-            format!("{LIBEXECDIR}/resources-kill")
+            format!("{LIBEXECDIR}/hx-top-kill")
         };
 
         let result = Self::maybe_pkexec_command(

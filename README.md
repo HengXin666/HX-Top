@@ -4,10 +4,10 @@
 
 # Resources
 
-<a href='https://flathub.org/apps/net.nokyan.Resources'><img width='240' alt='Download on Flathub' src='https://flathub.org/api/badge?svg&locale=en'/></a>
+<a href='https://flathub.org/apps/com.hengxin666.HXTop'><img width='240' alt='Download on Flathub' src='https://flathub.org/api/badge?svg&locale=en'/></a>
 
 [![GNOME Circle](https://circle.gnome.org/assets/button/badge.svg
-)](https://apps.gnome.org/app/net.nokyan.Resources/) [![Please do not theme this app](https://stopthemingmy.app/badge.svg)](https://stopthemingmy.app)  
+)](https://apps.gnome.org/app/com.hengxin666.HXTop/) [![Please do not theme this app](https://stopthemingmy.app/badge.svg)](https://stopthemingmy.app)  
 
 Resources is a simple yet powerful monitor for your system resources and processes, written in Rust and using GTK 4 and libadwaita for its GUI. It’s capable of displaying usage and details of your CPU, memory, GPUs, NPUs, network interfaces and block devices. It’s also capable of listing and terminating running graphical applications as well as processes.
 
@@ -36,7 +36,7 @@ Resources is *not* a program that will try to display every single possible piec
 
 ## Installing
 
-The **official** and **only supported** way of installing Resources is using Flatpak. Simply use your graphical software manager like GNOME Software or Discover to install Resources from Flathub or type ``flatpak install flathub net.nokyan.Resources`` in your terminal.
+The **official** and **only supported** way of installing Resources is using Flatpak. Simply use your graphical software manager like GNOME Software or Discover to install Resources from Flathub or type ``flatpak install flathub com.hengxin666.HXTop`` in your terminal.
 Please keep in mind that you need to have Flathub set up on your device. You can find out how to set up Flathub [here](https://flathub.org/setup).
 
 ### Unofficial Packages
@@ -102,7 +102,7 @@ These dependencies are not needed to build Resources but Resources may lack cert
 
 ```sh
 flatpak install org.gnome.Sdk//49 org.freedesktop.Sdk.Extension.rust-stable//25.08 org.gnome.Platform//49 org.freedesktop.Sdk.Extension.llvm21//25.08
-flatpak-builder --user flatpak_app build-aux/net.nokyan.Resources.Devel.json
+flatpak-builder --user flatpak_app build-aux/com.hengxin666.HXTop.Devel.json
 ```
 
 If you use [GNOME Builder](https://apps.gnome.org/app/org.gnome.Builder/) or Visual Studio Code with the [Flatpak extension](https://marketplace.visualstudio.com/items?itemName=bilelmoussaoui.flatpak-vscode), Resources can be built and run automatically.
@@ -116,9 +116,9 @@ ninja -C build install
 
 ## Running
 
-Running Resources is as simple as typing `flatpak run net.nokyan.Resources` into a terminal or running it from your app launcher.
+Running Resources is as simple as typing `flatpak run com.hengxin666.HXTop` into a terminal or running it from your app launcher.
 If you’ve built Resources natively or installed it from a traditional package manager such as `apt` or `dnf`, or if you’ve built Resources yourself, typing `resources` in a terminal will start Resources.
-If you’ve built Resources as a Flatpak, type `flatpak-builder --run flatpak_app build-aux/net.nokyan.Resources.Devel.json resources` into your terminal or use one of the aforementioned IDEs to do that automatically.
+If you’ve built Resources as a Flatpak, type `flatpak-builder --run flatpak_app build-aux/com.hengxin666.HXTop.Devel.json resources` into your terminal or use one of the aforementioned IDEs to do that automatically.
 
 ## Contributing
 

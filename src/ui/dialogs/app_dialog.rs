@@ -14,7 +14,7 @@ mod imp {
     use gtk::CompositeTemplate;
 
     #[derive(Debug, CompositeTemplate, Default)]
-    #[template(resource = "/net/nokyan/Resources/ui/dialogs/app_dialog.ui")]
+    #[template(resource = "/com/hengxin666/HXTop/ui/dialogs/app_dialog.ui")]
     pub struct ResAppDialog {
         #[template_child]
         pub icon: TemplateChild<gtk::Image>,

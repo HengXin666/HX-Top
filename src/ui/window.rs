@@ -66,7 +66,7 @@ mod imp {
     use process_data::{gpu_usage::GpuIdentifier, pci_slot::PciSlot};
 
     #[derive(Debug, CompositeTemplate)]
-    #[template(resource = "/net/nokyan/Resources/ui/window.ui")]
+    #[template(resource = "/com/hengxin666/HXTop/ui/window.ui")]
     pub struct MainWindow {
         #[template_child]
         pub split_view: TemplateChild<adw::OverlaySplitView>,
@@ -586,7 +586,7 @@ impl MainWindow {
             Process::all_data()
                 .inspect_err(|e| {
                     warn!(
-                        "Unable to update process and app data! Is resources-processes running?\n{e}\n{}",
+                        "Unable to update process and app data! Is hx-top-processes running?\n{e}\n{}",
                         e.backtrace()
                     );
                 })

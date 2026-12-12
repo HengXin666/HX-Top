@@ -1,12 +1,12 @@
 [Desktop Entry]
-Name=Resources
-Comment=Keep an eye on system resources
+Name=HX-Top
+Comment=See which processes need handling and who started them
 Type=Application
-Exec=resources
+Exec=hx-top
 Terminal=false
 Categories=System;
 # Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
-Keywords=System;Resources;Monitor;Processes;Usage;Task;Manager;CPU;RAM;Memory;GPU;Performance;Power;Battery;
+Keywords=System;HXTop;Resources;Monitor;Processes;Usage;Task;Manager;CPU;RAM;Memory;GPU;Performance;Power;Battery;
 # Translators: Do NOT translate or transliterate this text (this is an icon file name)!
 Icon=@icon@
 StartupNotify=true

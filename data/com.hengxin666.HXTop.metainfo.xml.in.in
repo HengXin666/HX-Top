@@ -29,7 +29,7 @@
       <li>Batteries</li>
     </ul>
   </description>
-  <url type="homepage">https://apps.gnome.org/app/net.nokyan.Resources/</url>
+  <url type="homepage">https://apps.gnome.org/app/com.hengxin666.HXTop/</url>
   <url type="contribute">https://welcome.gnome.org/app/Resources/</url>
   <url type="bugtracker">https://github.com/nokyan/resources/issues</url>
   <url type="vcs-browser">https://github.com/nokyan/resources</url>
@@ -339,7 +339,7 @@
           <li>Non-Wireguard VPNs are now recognized as such</li>
           <li>Memory properties can now be accessed without root privileges</li>
           <li>Resources needs less time to load after launch</li>
-          <li>Resources’ companion process “resources-processes” is now launched once to run for as long as Resources itself is running, rather than being launched on every refresh</li>
+          <li>Resources’ companion process “hx-top-processes” is now launched once to run for as long as Resources itself is running, rather than being launched on every refresh</li>
           <li>Better recognition of Chromium-based applications and their many processes</li>
           <li>AMD GPUs have a more precise name in the titlebar</li>
           <li>Processes and applications refresh now as fast as the rest of the UI does</li>
