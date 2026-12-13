@@ -119,7 +119,8 @@ private slots:
         write(t / "a/big", 1 << 20);
         write(t / "a/b/small", 100);
         fs::create_directories(t / "c");
-        fs::create_hard_link(t / "a/big", t / "c/link");
+        // the link sits next to its target: which of the two names the scan meets first depends on readdir order
+        fs::create_hard_link(t / "a/big", t / "a/link");
         auto tree = scan(t.p, 5);
         QVERIFY(tree);
         QCOMPARE(tree->stats.hardlinks, 1u);
@@ -132,7 +133,7 @@ private slots:
         QCOMPARE(tree->node(*a).allFiles, 2u);
         QCOMPARE(tree->children(0).front(), *a);
         QCOMPARE(tree->path(*a), t / "a");
-        QCOMPARE(tree->filePath(tree->topFiles[0]), t / "a/big");
+        QCOMPARE(fs::path(tree->filePath(tree->topFiles[0])).parent_path(), fs::path(t / "a"));
     }
 
     void scanNeverFollowsSymlinks() {

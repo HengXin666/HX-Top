@@ -14,7 +14,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential ca-certificates cmake ninja-build git \
+            build-essential ca-certificates curl cmake ninja-build git \
             qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qt6-tools-dev libgl-dev \
             qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
             qml6-module-qtquick-shapes qml6-module-qtquick-window qml6-module-qtquick-templates \
