@@ -33,6 +33,9 @@ mod imp {
         pub pages: RefCell<Rc<gtk::SelectionModel>>,
 
         pub rows: RefCell<HashMap<gtk::ListBoxRow, gtk::StackPage>>,
+        pub items: RefCell<HashMap<String, ResStackSidebarItem>>,
+        /// Last value and meta line per tab id, kept across repopulation
+        pub infos: RefCell<HashMap<String, (String, String)>>,
 
         pub populating: Cell<bool>,
     }
@@ -44,6 +47,8 @@ mod imp {
                 stack: Default::default(),
                 pages: RefCell::new(Rc::new(SingleSelection::new(None::<gio::ListStore>).into())),
                 rows: Default::default(),
+                items: Default::default(),
+                infos: Default::default(),
                 populating: Default::default(),
             }
         }
@@ -95,6 +100,22 @@ impl ResStackSidebar {
         glib::Object::new::<Self>()
     }
 
+    /// Live text for one tile; unchanged text costs a map lookup
+    pub fn set_info(&self, tab_id: &str, value: String, meta: String) {
+        let imp = self.imp();
+        let mut infos = imp.infos.borrow_mut();
+        if infos
+            .get(tab_id)
+            .is_some_and(|(v, m)| *v == value && *m == meta)
+        {
+            return;
+        }
+        if let Some(item) = imp.items.borrow().get(tab_id) {
+            item.set_info(&value, &meta);
+        }
+        infos.insert(tab_id.to_string(), (value, meta));
+    }
+
     pub fn stack(&self) -> Rc<gtk::Stack> {
         self.imp().stack.borrow().clone()
     }
@@ -114,8 +135,7 @@ impl ResStackSidebar {
         }
 
         imp.rows.borrow_mut().clear();
-
-        return_map.keys();
+        imp.items.borrow_mut().clear();
 
         return_map
     }
@@ -148,6 +168,12 @@ impl ResStackSidebar {
                 child.property("primary_ord"),
                 child.property("secondary_ord"),
             );
+
+            let tab_id = child.property::<String>("tab_id");
+            if let Some((value, meta)) = imp.infos.borrow().get(&tab_id) {
+                sidebar_item.set_info(value, meta);
+            }
+            imp.items.borrow_mut().insert(tab_id, sidebar_item.clone());
 
             child
                 .bind_property("tab_name", &sidebar_item, "name")

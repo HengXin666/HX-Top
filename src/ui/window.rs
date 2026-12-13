@@ -33,6 +33,7 @@ use super::pages::gpu::ResGPU;
 use super::pages::hx_overview;
 use super::pages::network::ResNetwork;
 use super::pages::npu::ResNPU;
+use super::sidebar_info::SidebarInfo;
 
 #[derive(Debug, Clone)]
 pub enum Action {
@@ -111,6 +112,7 @@ mod imp {
         pub apps_context: RefCell<AppsContext>,
 
         pub pause_updates: Cell<bool>,
+        pub sidebar_info: RefCell<crate::ui::sidebar_info::SidebarInfo>,
 
         pub sender: Sender<Action>,
         pub receiver: RefCell<Option<Receiver<Action>>>,
@@ -140,6 +142,7 @@ mod imp {
                 memory_page: TemplateChild::default(),
                 apps_context: Default::default(),
                 pause_updates: Default::default(),
+                sidebar_info: Default::default(),
                 sender,
                 receiver,
                 processor_window_title: TemplateChild::default(),
@@ -687,8 +690,11 @@ impl MainWindow {
          *  Gpu
          */
         let gpu_pages = imp.gpu_pages.borrow();
-        for ((_, page), mut gpu_data) in gpu_pages.values().zip(gpu_data) {
+        for ((gpu, page), mut gpu_data) in gpu_pages.values().zip(gpu_data) {
             let page = page.content().and_downcast::<ResGPU>().unwrap();
+            // without process data a driver that reports nothing would read as 0 %
+            let usage_known = gpu_data.usage_fraction.is_some() || have_processes;
+            let vram_known = gpu_data.used_vram.is_some() || have_processes;
 
             if !gpu_data.nvidia {
                 // for non-NVIDIA GPUs, we prefer getting the fractions from the processes because they represent the
@@ -739,6 +745,14 @@ impl MainWindow {
             }
 
             page.refresh_page(&gpu_data);
+            let (value, meta) = SidebarInfo::gpu(
+                &gpu.name().unwrap_or_default(),
+                &gpu_data,
+                usage_known,
+                vram_known,
+            );
+            imp.resources_sidebar
+                .set_info(&page.property::<String>("tab_id"), value, meta);
         }
 
         /*
@@ -771,6 +785,14 @@ impl MainWindow {
          */
         if let Some(cpu_data) = cpu_data {
             imp.cpu.refresh_page(&cpu_data);
+            let model = imp.cpu.property::<String>("tab_detail_string");
+            let (value, meta) = SidebarInfo::cpu(
+                Some(model.as_str()).filter(|m| !m.is_empty()),
+                imp.cpu.property::<f64>("usage"),
+                &cpu_data,
+            );
+            imp.resources_sidebar
+                .set_info(&imp.cpu.property::<String>("tab_id"), value, meta);
         }
 
         /*
@@ -778,6 +800,12 @@ impl MainWindow {
          */
         if let Some(mem_data_result) = mem_data {
             if let Ok(mem_data) = mem_data_result {
+                let (value, meta) = SidebarInfo::memory(&mem_data);
+                imp.resources_sidebar.set_info(
+                    &imp.memory.property::<String>("tab_id"),
+                    value,
+                    meta,
+                );
                 imp.memory.refresh_page(mem_data);
             } else if let Err(error) = mem_data_result {
                 warn!("Unable to update memory data, reason: {error}");
@@ -800,6 +828,9 @@ impl MainWindow {
             let page = drive_pages.get(&drive_data.inner.sysfs_path).unwrap();
             let page = page.content().and_downcast::<ResDrive>().unwrap();
 
+            let (value, meta) = imp.sidebar_info.borrow_mut().drive(&drive_data);
+            imp.resources_sidebar
+                .set_info(&page.property::<String>("tab_id"), value, meta);
             page.refresh_page(drive_data);
         }
 
@@ -819,6 +850,9 @@ impl MainWindow {
             let page = network_pages.get(&network_data.inner.sysfs_path).unwrap();
             let page = page.content().and_downcast::<ResNetwork>().unwrap();
 
+            let (value, meta) = imp.sidebar_info.borrow_mut().nic(&network_data);
+            imp.resources_sidebar
+                .set_info(&page.property::<String>("tab_id"), value, meta);
             page.refresh_page(network_data);
         }
 
@@ -836,6 +870,13 @@ impl MainWindow {
 
             page.refresh_page(battery_data);
         }
+
+        let (value, meta) = imp.sidebar_info.borrow_mut().storage();
+        imp.resources_sidebar.set_info(
+            crate::ui::pages::hx_page::HxPageKind::Storage.tab_id(),
+            value,
+            meta,
+        );
 
         trace!("UI refresh done in {:.2?}", start.elapsed());
     }

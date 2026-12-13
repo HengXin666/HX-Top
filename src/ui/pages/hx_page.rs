@@ -1,4 +1,4 @@
-//! Sidebar page hosting the Problems or Origins view
+//! Sidebar page hosting the Overview, Problems, Origins or Storage view
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -13,6 +13,7 @@ use crate::hx::kill::{self, Target};
 
 use super::hx_overview::Overview;
 use super::hx_render::HxData;
+use super::hx_storage::StorageView;
 
 /// Widest the Problems and Origins lists grow, so a long problem stays on one line on a wide window
 const LIST_MAX_WIDTH: i32 = 1320;
@@ -39,6 +40,7 @@ pub enum HxPageKind {
     Overview,
     Problems,
     Origins,
+    Storage,
 }
 
 impl HxPageKind {
@@ -47,6 +49,7 @@ impl HxPageKind {
             HxPageKind::Overview => "overview",
             HxPageKind::Problems => "problems",
             HxPageKind::Origins => "origins",
+            HxPageKind::Storage => "storage",
         }
     }
 
@@ -55,6 +58,7 @@ impl HxPageKind {
             HxPageKind::Overview => "总览",
             HxPageKind::Problems => "问题清单",
             HxPageKind::Origins => "来源",
+            HxPageKind::Storage => "存储",
         }
     }
 
@@ -63,6 +67,7 @@ impl HxPageKind {
             HxPageKind::Overview => "view-grid-symbolic",
             HxPageKind::Problems => "dialog-warning-symbolic",
             HxPageKind::Origins => "system-processes-symbolic",
+            HxPageKind::Storage => "drive-harddisk-symbolic",
         }
     }
 
@@ -71,6 +76,7 @@ impl HxPageKind {
             HxPageKind::Overview => super::OVERVIEW_PRIMARY_ORD,
             HxPageKind::Problems => super::PROBLEMS_PRIMARY_ORD,
             HxPageKind::Origins => super::ORIGINS_PRIMARY_ORD,
+            HxPageKind::Storage => super::STORAGE_PRIMARY_ORD,
         }
     }
 }
@@ -99,6 +105,7 @@ mod imp {
         pub built_at: Cell<Option<Instant>>,
         pub latest: RefCell<Option<Rc<HxData>>>,
         pub overview: RefCell<Option<Rc<Overview>>>,
+        pub storage: RefCell<Option<Rc<StorageView>>>,
         pub expanded: RefCell<HashSet<String>>,
         /// Member rows of expanded origin groups
         pub members: RefCell<HashMap<String, Vec<adw::ActionRow>>>,
@@ -143,6 +150,7 @@ mod imp {
                 built_at: Cell::default(),
                 latest: RefCell::default(),
                 overview: RefCell::default(),
+                storage: RefCell::default(),
                 expanded: RefCell::default(),
                 members: RefCell::default(),
                 uses_progress_bar: Cell::new(false),
@@ -216,6 +224,11 @@ impl ResHxPage {
             imp.stack.add_named(&overview.root, Some("overview"));
             imp.stack.set_visible_child_name("overview");
             *imp.overview.borrow_mut() = Some(overview);
+        } else if kind == HxPageKind::Storage {
+            let storage = StorageView::new();
+            imp.stack.add_named(&storage.root, Some("storage"));
+            imp.stack.set_visible_child_name("storage");
+            *imp.storage.borrow_mut() = Some(storage);
         }
         page
     }
