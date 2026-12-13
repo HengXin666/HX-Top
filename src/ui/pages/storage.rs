@@ -101,7 +101,14 @@ impl Storage {
         right.set_hexpand(true);
         let empty = vbox(0, &[]);
         empty.set_vexpand(true);
-        empty.append(&kit::section("占用与可清理", "按下扫描才开始, 离开这页就停下并释放结果", None).root);
+        empty.append(
+            &kit::section(
+                "占用与可清理",
+                "按下扫描才开始, 离开这页就停下并释放结果",
+                None,
+            )
+            .root,
+        );
         let ec = vbox(0, &["card", "empty"]);
         ec.set_vexpand(true);
         ec.set_valign(gtk::Align::Fill);
@@ -180,7 +187,10 @@ impl Storage {
     }
 
     fn disks(&self, fs: &[Filesystem]) {
-        let key: String = fs.iter().map(|f| format!("{}{}", f.mount, f.used >> 26)).collect();
+        let key: String = fs
+            .iter()
+            .map(|f| format!("{}{}", f.mount, f.used >> 26))
+            .collect();
         if *self.fs_key.borrow() == key {
             return;
         }
@@ -215,7 +225,12 @@ impl Storage {
             let dev = f.device.trim_start_matches("/dev/");
             top.append(&kit::elabel(&format!("{} · {dev}", f.fs_type), &["dk"]));
             let du = label(
-                &format!("{} / {} · 剩 {}", bytes(f.used), bytes(f.total), bytes(f.avail)),
+                &format!(
+                    "{} / {} · 剩 {}",
+                    bytes(f.used),
+                    bytes(f.total),
+                    bytes(f.avail)
+                ),
                 &["du", "mono"],
             );
             kit::toggle_class(&du, "bad", f.is_full());
@@ -242,7 +257,12 @@ impl Storage {
     }
 
     fn start(&self) {
-        let Some(path) = self.root_paths.borrow().get(self.roots.selected() as usize).cloned() else {
+        let Some(path) = self
+            .root_paths
+            .borrow()
+            .get(self.roots.selected() as usize)
+            .cloned()
+        else {
             return;
         };
         match Scan::start(&path, TOP_FILES) {
@@ -273,7 +293,10 @@ impl Storage {
             None => return glib::ControlFlow::Break,
             Some(s) => {
                 let p = s.progress();
-                set_status(&self.status, &format!("扫描中… {} · {} 个文件", bytes(p.bytes), p.files));
+                set_status(
+                    &self.status,
+                    &format!("扫描中… {} · {} 个文件", bytes(p.bytes), p.files),
+                );
                 kit::clear(&self.bars);
                 let max = p.top.first().map_or(1, |t| t.1).max(1);
                 for (i, (name, b)) in p.top.iter().take(ROWS).enumerate() {
@@ -296,7 +319,9 @@ impl Storage {
             let w = Rc::downgrade(self);
             glib::spawn_future_local(async move {
                 let list = gtk::gio::spawn_blocking(move || {
-                    storage::home().map(|h| suggest::suggest(Some(&tree), &h)).unwrap_or_default()
+                    storage::home()
+                        .map(|h| suggest::suggest(Some(&tree), &h))
+                        .unwrap_or_default()
                 })
                 .await
                 .unwrap_or_default();
@@ -391,7 +416,10 @@ fn bar_row(name: &str, b: u64, max: u64, first: bool) -> gtk::Box {
     r.append(&n);
     let m = kit::Meter::new(5);
     m.area.set_valign(gtk::Align::Center);
-    m.set(b as f64 / max as f64, if first { Tone::Accent } else { Tone::Neutral });
+    m.set(
+        b as f64 / max as f64,
+        if first { Tone::Accent } else { Tone::Neutral },
+    );
     r.append(&m.area);
     let v = label(&bytes(b), &["mono", "b6"]);
     v.set_width_chars(8);

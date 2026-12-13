@@ -22,7 +22,12 @@ pub struct Detail<'a> {
     pub cmd: Option<String>,
 }
 
-pub fn card(ctx: &Rc<Ctx>, d: Detail, end_pids: Vec<i32>, open_dir: Option<std::path::PathBuf>) -> gtk::Box {
+pub fn card(
+    ctx: &Rc<Ctx>,
+    d: Detail,
+    end_pids: Vec<i32>,
+    open_dir: Option<std::path::PathBuf>,
+) -> gtk::Box {
     let card = kit::card(&[]);
     let root = vbox(0, &["dp"]);
     card.append(&root);
@@ -49,7 +54,7 @@ pub fn card(ctx: &Rc<Ctx>, d: Detail, end_pids: Vec<i32>, open_dir: Option<std::
         let kl = label(k, &["fk"]);
         kl.set_width_chars(4);
         facts.attach(&kl, 0, i as i32, 1, 1);
-        let mono = v.chars().all(|c| c.is_ascii());
+        let mono = v.is_ascii();
         let vl = kit::elabel(v, if mono { &["mono"] } else { &[] });
         facts.attach(&vl, 1, i as i32, 1, 1);
     }
@@ -116,9 +121,16 @@ pub fn process_facts(a: &Analysis, pid: i32) -> Vec<(&'static str, String)> {
     }
     out.push((
         "内存",
-        format!("{} + 交换 {}", bytes(p.info.rss_bytes), bytes(p.info.swap_bytes)),
+        format!(
+            "{} + 交换 {}",
+            bytes(p.info.rss_bytes),
+            bytes(p.info.swap_bytes)
+        ),
     ));
-    out.push(("CPU", format!("{:.1}%", crate::hx::procs_model::cpu_of(a, pid))));
+    out.push((
+        "CPU",
+        format!("{:.1}%", crate::hx::procs_model::cpu_of(a, pid)),
+    ));
     out.push(("运行", crate::ui::pages::overview::uptime_text(p.age_secs)));
     if let Some(cwd) = &p.info.cwd {
         let home = std::env::var("HOME").unwrap_or_default();
@@ -138,7 +150,11 @@ pub fn process_facts(a: &Analysis, pid: i32) -> Vec<(&'static str, String)> {
         if ports.is_empty() {
             "无".into()
         } else {
-            ports.iter().map(u16::to_string).collect::<Vec<_>>().join(", ")
+            ports
+                .iter()
+                .map(u16::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
         },
     ));
     out.push(("pid", pid.to_string()));

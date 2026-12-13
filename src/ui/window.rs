@@ -70,7 +70,10 @@ impl Window {
         let window = adw::ApplicationWindow::new(app);
         window.set_title(Some("HX-Top"));
         window.add_css_class("hx-window");
-        window.set_default_size(SETTINGS.window_width().max(1100), SETTINGS.window_height().max(720));
+        window.set_default_size(
+            SETTINGS.window_width().max(1100),
+            SETTINGS.window_height().max(720),
+        );
         if SETTINGS.maximized() {
             window.maximize();
         }
@@ -143,7 +146,10 @@ impl Window {
         this.connect_search();
         this.connect_keys();
         this.connect_close();
-        let start = ARGS.open_tab_id.clone().unwrap_or_else(|| "overview".into());
+        let start = ARGS
+            .open_tab_id
+            .clone()
+            .unwrap_or_else(|| "overview".into());
         this.show(page_for_tab(&start));
         this.start_refresh();
         this
@@ -154,7 +160,11 @@ impl Window {
     }
 
     pub fn show(&self, id: &str) {
-        let id = if self.page(id).is_some() { id } else { "overview" };
+        let id = if self.page(id).is_some() {
+            id
+        } else {
+            "overview"
+        };
         let old = self.current.replace(id.to_string());
         if old != id {
             if let Some(p) = self.page(&old) {
@@ -218,7 +228,10 @@ impl Window {
             glib::Propagation::Stop
         });
         for accel in ["<Control>k", "<Control>f"] {
-            keys.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string(accel), Some(focus.clone())));
+            keys.add_shortcut(gtk::Shortcut::new(
+                gtk::ShortcutTrigger::parse_string(accel),
+                Some(focus.clone()),
+            ));
         }
         let weak = Rc::downgrade(self);
         let esc = gtk::CallbackAction::new(move |_, _| {
@@ -234,7 +247,10 @@ impl Window {
             }
             glib::Propagation::Proceed
         });
-        keys.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string("Escape"), Some(esc)));
+        keys.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string("Escape"),
+            Some(esc),
+        ));
         self.window.add_controller(keys);
     }
 
@@ -267,8 +283,10 @@ impl Window {
                 let mut worker = Worker::new(on, processes);
                 let mut n: u64 = 0;
                 loop {
-                    // pages without process lists still get counts for the sidebar every 5th tick
-                    let hx = want.load(Ordering::Relaxed) || n % 5 == 0;
+                    // the process analysis runs every 3rd tick while a page lists processes, every 15th for
+                    // the sidebar counts otherwise
+                    let every = if want.load(Ordering::Relaxed) { 3 } else { 15 };
+                    let hx = n % every == 0;
                     n += 1;
                     if tx.send_blocking(worker.next(hx)).is_err() || go_rx.recv().is_err() {
                         break;
@@ -327,9 +345,17 @@ fn demo_dialog(ctx: &Rc<Ctx>) {
     match which.as_str() {
         "kill" => {
             let safe = crate::ui::pages::overview::safe_problems(&h.problems);
-            let mut pids: Vec<i32> = safe.iter().flat_map(|p| p.end_pids.iter().copied()).collect();
+            let mut pids: Vec<i32> = safe
+                .iter()
+                .flat_map(|p| p.end_pids.iter().copied())
+                .collect();
             if pids.is_empty() {
-                pids = h.problems.iter().flat_map(|p| p.end_pids.iter().copied()).take(3).collect();
+                pids = h
+                    .problems
+                    .iter()
+                    .flat_map(|p| p.end_pids.iter().copied())
+                    .take(3)
+                    .collect();
             }
             crate::ui::dialogs::confirm_kill(ctx, &h.analysis, &pids, "都标着可以关");
         }
@@ -338,7 +364,14 @@ fn demo_dialog(ctx: &Rc<Ctx>) {
     }
 }
 
-type HeaderParts = (gtk::WindowHandle, gtk::Label, gtk::Label, gtk::Label, gtk::Box, gtk::Entry);
+type HeaderParts = (
+    gtk::WindowHandle,
+    gtk::Label,
+    gtk::Label,
+    gtk::Label,
+    gtk::Box,
+    gtk::Entry,
+);
 
 fn header() -> HeaderParts {
     let row = hbox(16, &[]);

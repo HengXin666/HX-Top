@@ -18,6 +18,14 @@ pub struct Model {
     pub mood: Mood,
     pub busy_since: Option<Instant>,
     pub ticks: u64,
+    /// Bumped with every new process analysis, so pages skip work when it did not change
+    pub hx_gen: u64,
+}
+
+impl Default for Model {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Model {
@@ -30,6 +38,7 @@ impl Model {
             mood: Mood::Sleep,
             busy_since: None,
             ticks: 0,
+            hx_gen: 0,
         }
     }
 
@@ -41,7 +50,11 @@ impl Model {
         }
         if let Some(m) = &dev.mem {
             chart::push(h, "mem", m.used() as f64 / m.total.max(1) as f64 * 100.0);
-            chart::push(h, "swap", m.swap_used() as f64 / m.swap_total.max(1) as f64 * 100.0);
+            chart::push(
+                h,
+                "swap",
+                m.swap_used() as f64 / m.swap_total.max(1) as f64 * 100.0,
+            );
         }
         let mut busiest: Option<f64> = None;
         for g in &dev.gpus {
@@ -49,7 +62,11 @@ impl Model {
             busiest = Some(busiest.map_or(u, |b| b.max(u)));
             chart::push(h, &format!("gpu:{}", g.id), u);
             if let (Some(used), Some(total)) = (g.vram_used, g.vram_total) {
-                chart::push(h, &format!("vram:{}", g.id), used as f64 / total.max(1) as f64 * 100.0);
+                chart::push(
+                    h,
+                    &format!("vram:{}", g.id),
+                    used as f64 / total.max(1) as f64 * 100.0,
+                );
             }
             chart::push(h, &format!("gtemp:{}", g.id), g.temp.unwrap_or(0.0));
             chart::push(h, &format!("gpow:{}", g.id), g.power.unwrap_or(0.0));
@@ -82,6 +99,7 @@ impl Model {
         let sustained = self.busy_since.is_some_and(|t| t.elapsed().as_secs() >= 10);
         if let Some(hx) = hx {
             self.hx = Some(Rc::new(hx));
+            self.hx_gen += 1;
         }
         self.mood = crate::ui::mascot::mood(self.hx.as_deref(), &dev, sustained);
         self.dev = dev;
@@ -95,12 +113,14 @@ impl Model {
 }
 
 /// What a page can ask the window for
+type Hook<T> = RefCell<Option<Rc<T>>>;
+
 pub struct Ctx {
     pub model: Rc<RefCell<Model>>,
     pub overlay: gtk::Overlay,
     pub window: gtk::Window,
-    navigate: RefCell<Option<Rc<dyn Fn(&str)>>>,
-    refresh: RefCell<Option<Rc<dyn Fn()>>>,
+    navigate: Hook<dyn Fn(&str)>,
+    refresh: Hook<dyn Fn()>,
     pub dialog_open: Cell<bool>,
 }
 

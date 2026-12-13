@@ -165,12 +165,15 @@ impl Sidebar {
             self.value("problems", &h.problems.len().to_string(), false);
             self.value("origins", &a.groups.len().to_string(), false);
             self.value("processes", &a.snap.procs.len().to_string(), false);
-            if m.ticks % 5 == 1 || self.chips.first_child().is_none() {
+            if m.ticks % 15 == 1 || self.chips.first_child().is_none() {
                 kit::clear(&self.chips);
                 self.chips.append(&label("在跑", &["running-lab"]));
                 let mut seen = Vec::new();
                 for g in a.groups.iter().filter(|g| {
-                    matches!(g.source.kind, SourceKind::App | SourceKind::Ide | SourceKind::Agent)
+                    matches!(
+                        g.source.kind,
+                        SourceKind::App | SourceKind::Ide | SourceKind::Agent
+                    )
                 }) {
                     let mut name = group_label(a, g);
                     if name.chars().count() > 10 {
@@ -201,16 +204,29 @@ impl Sidebar {
             let pct = mem.used() as f64 / mem.total.max(1) as f64 * 100.0;
             self.value("memory", &format!("{pct:.0}%"), false);
         }
-        let gpu = d.gpus.iter().filter_map(|g| g.usage).fold(None, |a: Option<f64>, u| {
-            Some(a.map_or(u, |a| a.max(u)))
-        });
-        self.value("gpu", &gpu.map(|g| format!("{:.0}%", g * 100.0)).unwrap_or_default(), false);
+        let gpu = d
+            .gpus
+            .iter()
+            .filter_map(|g| g.usage)
+            .fold(None, |a: Option<f64>, u| Some(a.map_or(u, |a| a.max(u))));
+        self.value(
+            "gpu",
+            &gpu.map(|g| format!("{:.0}%", g * 100.0))
+                .unwrap_or_default(),
+            false,
+        );
         self.value("disk", &format!("{} 块", d.disks.len()), false);
-        self.value("network", &compact_rate(d.nics.iter().map(|n| n.a).sum()), false);
+        self.value(
+            "network",
+            &compact_rate(d.nics.iter().map(|n| n.a).sum()),
+            false,
+        );
         let bat = d.bats.first();
         self.value(
             "battery",
-            &bat.and_then(|b| b.charge).map(|c| format!("{:.0}%", c * 100.0)).unwrap_or_default(),
+            &bat.and_then(|b| b.charge)
+                .map(|c| format!("{:.0}%", c * 100.0))
+                .unwrap_or_default(),
             false,
         );
         for (id, shown) in [("gpu", !d.gpus.is_empty()), ("battery", bat.is_some())] {
@@ -221,7 +237,10 @@ impl Sidebar {
         self.bat_key.set_visible(bat.is_some());
         self.bat.set_visible(bat.is_some());
         if let Some(b) = bat {
-            let charge = b.charge.map(|c| format!("{:.0}%", c * 100.0)).unwrap_or_default();
+            let charge = b
+                .charge
+                .map(|c| format!("{:.0}%", c * 100.0))
+                .unwrap_or_default();
             let st = if b.charging { "接电" } else { "未充电" };
             set(&self.bat, &format!("{charge} · {st}"));
         }

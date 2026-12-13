@@ -16,7 +16,9 @@ pub type History = Rc<RefCell<HashMap<String, VecDeque<f64>>>>;
 
 pub fn push(h: &History, key: &str, v: f64) {
     let mut h = h.borrow_mut();
-    let q = h.entry(key.to_string()).or_insert_with(|| VecDeque::with_capacity(POINTS));
+    let q = h
+        .entry(key.to_string())
+        .or_insert_with(|| VecDeque::with_capacity(POINTS));
     if q.len() == POINTS {
         q.pop_front();
     }
@@ -28,11 +30,15 @@ pub fn last(h: &History, key: &str) -> Option<f64> {
 }
 
 pub fn peak(h: &History, key: &str) -> f64 {
-    h.borrow().get(key).map_or(0.0, |q| q.iter().copied().fold(0.0, f64::max))
+    h.borrow()
+        .get(key)
+        .map_or(0.0, |q| q.iter().copied().fold(0.0, f64::max))
 }
 
 pub fn mean(h: &History, key: &str) -> f64 {
-    h.borrow().get(key).map_or(0.0, |q| q.iter().sum::<f64>() / q.len().max(1) as f64)
+    h.borrow()
+        .get(key)
+        .map_or(0.0, |q| q.iter().sum::<f64>() / q.len().max(1) as f64)
 }
 
 #[derive(Debug, Clone)]
@@ -45,10 +51,20 @@ pub struct Line {
 
 impl Line {
     pub fn main(key: &str) -> Self {
-        Self { key: key.into(), tone: Tone::Accent, fill: true, width: 1.75 }
+        Self {
+            key: key.into(),
+            tone: Tone::Accent,
+            fill: true,
+            width: 1.75,
+        }
     }
     pub fn second(key: &str) -> Self {
-        Self { key: key.into(), tone: Tone::Neutral, fill: false, width: 1.25 }
+        Self {
+            key: key.into(),
+            tone: Tone::Neutral,
+            fill: false,
+            width: 1.25,
+        }
     }
 }
 
@@ -61,7 +77,13 @@ pub struct Chart {
 }
 
 impl Chart {
-    pub fn new(hist: &History, lines: Vec<Line>, max: Option<f64>, height: i32, guides: bool) -> Self {
+    pub fn new(
+        hist: &History,
+        lines: Vec<Line>,
+        max: Option<f64>,
+        height: i32,
+        guides: bool,
+    ) -> Self {
         let area = gtk::DrawingArea::new();
         area.set_content_height(height);
         area.set_hexpand(true);
@@ -69,7 +91,15 @@ impl Chart {
         let max = Rc::new(std::cell::Cell::new(max));
         let (l, m, h) = (lines.clone(), max.clone(), hist.clone());
         area.set_draw_func(move |_, cr, w, ht| {
-            draw(cr, f64::from(w), f64::from(ht), &l.borrow(), &h.borrow(), m.get(), guides);
+            draw(
+                cr,
+                f64::from(w),
+                f64::from(ht),
+                &l.borrow(),
+                &h.borrow(),
+                m.get(),
+                guides,
+            );
         });
         Self { area, lines, max }
     }
@@ -88,7 +118,11 @@ impl Chart {
 
 fn rgb(t: Tone) -> (f64, f64, f64) {
     let (r, g, b) = t.rgb(adw::StyleManager::default().is_dark());
-    (f64::from(r) / 255.0, f64::from(g) / 255.0, f64::from(b) / 255.0)
+    (
+        f64::from(r) / 255.0,
+        f64::from(g) / 255.0,
+        f64::from(b) / 255.0,
+    )
 }
 
 fn draw(
@@ -101,8 +135,10 @@ fn draw(
     guides: bool,
 ) {
     let empty = VecDeque::new();
-    let series: Vec<(&Line, &VecDeque<f64>)> =
-        lines.iter().map(|l| (l, hist.get(&l.key).unwrap_or(&empty))).collect();
+    let series: Vec<(&Line, &VecDeque<f64>)> = lines
+        .iter()
+        .map(|l| (l, hist.get(&l.key).unwrap_or(&empty)))
+        .collect();
     if guides {
         let (r, g, b) = rgb(Tone::Line);
         cr.set_source_rgb(r, g, b);

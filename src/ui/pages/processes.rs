@@ -35,6 +35,7 @@ pub struct Processes {
     selected: Cell<Option<i32>>,
     order: RefCell<(Vec<String>, Option<Instant>)>,
     detail_key: RefCell<String>,
+    last_gen: Cell<u64>,
     me: RefCell<Weak<Self>>,
 }
 
@@ -75,7 +76,11 @@ impl Processes {
         root.append(&side);
 
         let seg = hbox(0, &["seg"]);
-        let counts = [label("", &["sup", "mono"]), label("", &["sup", "mono"]), label("", &["sup", "mono"])];
+        let counts = [
+            label("", &["sup", "mono"]),
+            label("", &["sup", "mono"]),
+            label("", &["sup", "mono"]),
+        ];
         let mut first: Option<gtk::ToggleButton> = None;
         let mut buttons = Vec::new();
         for (i, n) in ["按来源", "按应用", "平铺"].iter().enumerate() {
@@ -110,6 +115,7 @@ impl Processes {
             selected: Cell::new(None),
             order: RefCell::new((Vec::new(), None)),
             detail_key: RefCell::new(String::new()),
+            last_gen: Cell::new(0),
             me: RefCell::new(Weak::new()),
         });
         *this.me.borrow_mut() = Rc::downgrade(&this);
@@ -140,7 +146,9 @@ impl Processes {
                 }
                 Kind::Kid { pid } => t.selected.set(Some(pid)),
                 Kind::More => {
-                    t.all.borrow_mut().insert(r.key.trim_end_matches("/more").to_string());
+                    t.all
+                        .borrow_mut()
+                        .insert(r.key.trim_end_matches("/more").to_string());
                 }
             }
             t.render_now();
@@ -156,11 +164,17 @@ impl Processes {
     /// Groups keep their place for a while so rows do not jump under the pointer
     fn stable(&self, mut groups: Vec<GroupModel>) -> Vec<GroupModel> {
         let mut order = self.order.borrow_mut();
-        if order.1.is_some_and(|t| t.elapsed().as_secs() < REORDER_EVERY) {
+        if order
+            .1
+            .is_some_and(|t| t.elapsed().as_secs() < REORDER_EVERY)
+        {
             let pos = |k: &str| order.0.iter().position(|o| o == k).unwrap_or(usize::MAX);
             groups.sort_by_key(|g| pos(&g.key));
         } else {
-            *order = (groups.iter().map(|g| g.key.clone()).collect(), Some(Instant::now()));
+            *order = (
+                groups.iter().map(|g| g.key.clone()).collect(),
+                Some(Instant::now()),
+            );
         }
         groups
     }
@@ -180,8 +194,13 @@ impl Processes {
                 self.open.borrow_mut().insert(g.key.clone());
             }
         }
-        if self.selected.get().is_none_or(|p| !a.snap.procs.contains_key(&p)) {
-            self.selected.set(groups.first().and_then(|g| g.pids.first().copied()));
+        if self
+            .selected
+            .get()
+            .is_none_or(|p| !a.snap.procs.contains_key(&p))
+        {
+            self.selected
+                .set(groups.first().and_then(|g| g.pids.first().copied()));
         }
         let sel = self.selected.get();
         let mut rows = Vec::new();
@@ -215,12 +234,23 @@ impl Processes {
             let swap: u64 = g.pids.iter().map(|p| a.snap.procs[p].info.swap_bytes).sum();
             let rss: u64 = g.pids.iter().map(|p| a.snap.procs[p].info.rss_bytes).sum();
             let ports: Vec<u16> = {
-                let mut v: Vec<u16> = g.pids.iter().filter_map(|p| a.ports.get(p)).flatten().copied().collect();
+                let mut v: Vec<u16> = g
+                    .pids
+                    .iter()
+                    .filter_map(|p| a.ports.get(p))
+                    .flatten()
+                    .copied()
+                    .collect();
                 v.sort_unstable();
                 v.dedup();
                 v
             };
-            let kind = g.sub.split(" · ").filter(|s| !s.ends_with("个进程") && !s.starts_with("端口")).collect::<Vec<_>>().join(" · ");
+            let kind = g
+                .sub
+                .split(" · ")
+                .filter(|s| !s.ends_with("个进程") && !s.starts_with("端口"))
+                .collect::<Vec<_>>()
+                .join(" · ");
             rows.push(Row {
                 key: g.key.clone(),
                 kind: Kind::Head { open },
@@ -229,13 +259,22 @@ impl Processes {
                 count: g.pids.len().to_string(),
                 sub: kind,
                 ports,
-                cols: [bytes(rss), bytes(swap), format!("{:.1}%", g.cpu), format!("{} 个", g.pids.len())],
+                cols: [
+                    bytes(rss),
+                    bytes(swap),
+                    format!("{:.1}%", g.cpu),
+                    format!("{} 个", g.pids.len()),
+                ],
                 sel: false,
                 flat: false,
             });
             if open {
                 let all = !q.is_empty() || self.all.borrow().contains(&g.key);
-                let n = if all { g.pids.len() } else { g.pids.len().min(KIDS_SHOWN) };
+                let n = if all {
+                    g.pids.len()
+                } else {
+                    g.pids.len().min(KIDS_SHOWN)
+                };
                 rows.extend(g.pids.iter().take(n).map(|pid| kid(*pid, &g.key, false)));
                 if n < g.pids.len() {
                     rows.push(Row {
@@ -262,7 +301,7 @@ impl Processes {
             return;
         };
         let a = &h.analysis;
-        let key = format!("{pid:?}/{}", m.ticks / 3);
+        let key = format!("{pid:?}/{}", m.hx_gen);
         if *self.detail_key.borrow() == key {
             return;
         }
@@ -274,11 +313,17 @@ impl Processes {
         let p = &a.snap.procs[&pid];
         let at = &a.attrs[&pid];
         let (what, _) = kid_name(a, pid);
-        let sub = label(&format!("{} · pid {pid}", p.info.comm), &["fs12", "t3", "mono"]);
+        let sub = label(
+            &format!("{} · pid {pid}", p.info.comm),
+            &["fs12", "t3", "mono"],
+        );
         let head = hbox(6, &[]);
         head.append(&label("能不能关 ·", &["fs12", "t3"]));
         head.append(&kit::safety_tag(at.rule.map(|r| r.safety)));
-        let advice = at.rule.map_or("没有认出这个程序; 看命令行和目录判断它是不是你还在用的东西", |r| r.advice);
+        let advice = at.rule.map_or(
+            "没有认出这个程序; 看命令行和目录判断它是不是你还在用的东西",
+            |r| r.advice,
+        );
         let refused = a.protected_reason(pid);
         self.side.append(&detail::card(
             &self.ctx,
@@ -293,7 +338,11 @@ impl Processes {
                 advice,
                 cmd: Some(p.info.command_line()),
             },
-            if refused.is_none() { vec![pid] } else { Vec::new() },
+            if refused.is_none() {
+                vec![pid]
+            } else {
+                Vec::new()
+            },
             None,
         ));
     }
@@ -320,7 +369,9 @@ impl Page for Processes {
         true
     }
     fn update(&self, m: &Model) {
-        self.render(m);
+        if self.last_gen.replace(m.hx_gen) != m.hx_gen {
+            self.render(m);
+        }
     }
     fn search(&self, q: &str) {
         *self.query.borrow_mut() = q.to_string();

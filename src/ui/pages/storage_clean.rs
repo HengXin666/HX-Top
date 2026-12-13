@@ -139,9 +139,15 @@ impl Clean {
         kit::clear(&self.list);
         let items = self.items.borrow();
         let groups = by_rule(&items);
-        let total: u64 = groups.iter().flat_map(|(_, v)| v.iter().map(|s| s.bytes)).sum();
+        let total: u64 = groups
+            .iter()
+            .flat_map(|(_, v)| v.iter().map(|s| s.bytes))
+            .sum();
         set(&self.head.count, &groups.len().to_string());
-        set(&self.head.desc, &format!("按规则表找到的缓存和残留, 合计 {}", bytes(total)));
+        set(
+            &self.head.desc,
+            &format!("按规则表找到的缓存和残留, 合计 {}", bytes(total)),
+        );
         if groups.is_empty() {
             let l = label("没找到能安全清掉的东西", &["t3", "fs13"]);
             l.set_margin_top(16);
@@ -179,7 +185,10 @@ impl Clean {
             col.append(&t);
             col.append(&kit::elabel(s.what, &["s"]));
             r.append(&col);
-            r.append(&label(&bytes(v.iter().map(|s| s.bytes).sum()), &["val", "mono"]));
+            r.append(&label(
+                &bytes(v.iter().map(|s| s.bytes).sum()),
+                &["val", "mono"],
+            ));
             let chev = kit::chevron(14);
             kit::set_open(&chev, open);
             r.append(&chev);
@@ -237,7 +246,11 @@ impl Clean {
     }
 
     pub fn demo_confirm(self: &Rc<Self>) {
-        let rules: Vec<&'static str> = by_rule(&self.items.borrow()).iter().take(3).map(|(r, _)| *r).collect();
+        let rules: Vec<&'static str> = by_rule(&self.items.borrow())
+            .iter()
+            .take(3)
+            .map(|(r, _)| *r)
+            .collect();
         self.picked.borrow_mut().extend(rules);
         self.render();
         self.confirm();
@@ -271,10 +284,16 @@ impl Clean {
             let col = vbox(0, &[]);
             col.set_hexpand(true);
             col.append(&kit::elabel(v[0].title, &["b6", "fs13"]));
-            col.append(&kit::elabel(&format!("{} 处 · {}", v.len(), v[0].what), &["fs11", "t3"]));
+            col.append(&kit::elabel(
+                &format!("{} 处 · {}", v.len(), v[0].what),
+                &["fs11", "t3"],
+            ));
             r.append(&col);
             r.append(&risk_tag(v[0]));
-            r.append(&label(&bytes(v.iter().map(|s| s.bytes).sum()), &["mono", "b6", "fs12"]));
+            r.append(&label(
+                &bytes(v.iter().map(|s| s.bytes).sum()),
+                &["mono", "b6", "fs12"],
+            ));
             list.append(&r);
         }
         d.body.append(&list);
@@ -285,7 +304,10 @@ impl Clean {
         perm.set_margin_top(14);
         perm.set_sensitive(perm_ok);
         d.body.append(&perm);
-        let note = label("每一项删除前再按安全规则核对一次; 每次删除都记在 ~/.local/state/hx-top/clean.log", &["fs12", "t3"]);
+        let note = label(
+            "每一项删除前再按安全规则核对一次; 每次删除都记在 ~/.local/state/hx-top/clean.log",
+            &["fs12", "t3"],
+        );
         note.set_wrap(true);
         note.set_margin_top(10);
         d.body.append(&note);
@@ -295,7 +317,11 @@ impl Clean {
         d.acts.append(&go);
         let gl = go.clone();
         perm.connect_toggled(move |b| {
-            let (t, add, rm) = if b.is_active() { ("永久删除", "dan", "pri") } else { ("移到回收站", "pri", "dan") };
+            let (t, add, rm) = if b.is_active() {
+                ("永久删除", "dan", "pri")
+            } else {
+                ("移到回收站", "pri", "dan")
+            };
             kit::set_btn_text(&gl, t);
             gl.remove_css_class(rm);
             gl.add_css_class(add);
@@ -306,7 +332,11 @@ impl Clean {
         let dd = d.clone();
         go.connect_clicked(move |_| {
             dd.close();
-            let mode = if perm.is_active() { Mode::Permanent } else { Mode::Trash };
+            let mode = if perm.is_active() {
+                Mode::Permanent
+            } else {
+                Mode::Trash
+            };
             if let Some(c) = w.upgrade() {
                 c.run(items.clone(), mode);
             }
@@ -317,10 +347,12 @@ impl Clean {
         self.go.set_sensitive(false);
         let w = Rc::downgrade(self);
         glib::spawn_future_local(async move {
-            let report = gtk::gio::spawn_blocking(move || Env::from_system().map(|env| clean::clean(&items, mode, &env)))
-                .await
-                .ok()
-                .flatten();
+            let report = gtk::gio::spawn_blocking(move || {
+                Env::from_system().map(|env| clean::clean(&items, mode, &env))
+            })
+            .await
+            .ok()
+            .flatten();
             let Some(c) = w.upgrade() else {
                 return;
             };
@@ -332,7 +364,11 @@ impl Clean {
                 Mode::Trash => "移到回收站",
                 Mode::Permanent => "永久删除",
             };
-            let mut text = format!("{verb} {} 项, 共 {}", report.removed.len(), bytes(report.freed()));
+            let mut text = format!(
+                "{verb} {} 项, 共 {}",
+                report.removed.len(),
+                bytes(report.freed())
+            );
             if let Some((p, why)) = report.refused.first().or(report.failed.first()) {
                 text.push_str(&format!(
                     "; {} 项没动 ({}: {why})",

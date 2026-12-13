@@ -50,7 +50,13 @@ pub fn check_now(ctx: &Rc<Ctx>) {
                 dialogs::message(&ctx, Mood::Happy, KICK, "已是最新版本", &body);
             }
             Ok(Err(e)) => dialogs::message(&ctx, Mood::Worried, KICK, "检查更新失败", &e),
-            Err(_) => dialogs::message(&ctx, Mood::Worried, KICK, "检查更新失败", "检查线程意外退出"),
+            Err(_) => dialogs::message(
+                &ctx,
+                Mood::Worried,
+                KICK,
+                "检查更新失败",
+                "检查线程意外退出",
+            ),
         }
     });
 }
@@ -109,7 +115,10 @@ fn offer(ctx: &Rc<Ctx>, c: Check) {
 
 fn step_row(done: usize, cur: Option<usize>) -> gtk::Box {
     let row = hbox(6, &["steps"]);
-    for (i, name) in ["找到新版本", "下载", "按 SHA-1 校验", "替换文件"].iter().enumerate() {
+    for (i, name) in ["找到新版本", "下载", "按 SHA-1 校验", "替换文件"]
+        .iter()
+        .enumerate()
+    {
         let s = hbox(4, &["step"]);
         if i < done {
             s.add_css_class("done");
@@ -140,7 +149,10 @@ fn offer_dialog(ctx: &Rc<Ctx>, current: &str, release: Release, path: PathBuf) {
     for line in [
         format!("下载 {} ({})", release.asset, bytes(release.size)),
         "按 SHA-1 校验, 确认是 AppImage 后才替换, 保留文件权限".to_string(),
-        format!("更新内容见发布页 {}", release.page.trim_start_matches("https://")),
+        format!(
+            "更新内容见发布页 {}",
+            release.page.trim_start_matches("https://")
+        ),
     ] {
         let r = hbox(8, &["note"]);
         r.append(&label("•", &["note-dot"]));
@@ -183,7 +195,10 @@ impl Progress {
         let f = done as f64 / total.max(1) as f64;
         set(&self.pct, &format!("{:.0}", f * 100.0));
         let left = if speed > 0.0 {
-            format!(" · 还要 {:.0} 秒", total.saturating_sub(done) as f64 / speed)
+            format!(
+                " · 还要 {:.0} 秒",
+                total.saturating_sub(done) as f64 / speed
+            )
         } else {
             String::new()
         };

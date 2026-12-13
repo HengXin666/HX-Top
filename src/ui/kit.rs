@@ -181,7 +181,13 @@ fn draw_glyph(g: Glyph, cr: &cairo::Context) {
         Glyph::Chev => line(&[(9.0, 6.0), (15.0, 12.0), (9.0, 18.0)]),
         Glyph::Copy => {
             cr.rectangle(8.0, 8.0, 12.0, 12.0);
-            line(&[(16.0, 8.0), (16.0, 4.0), (4.0, 4.0), (4.0, 16.0), (8.0, 16.0)]);
+            line(&[
+                (16.0, 8.0),
+                (16.0, 4.0),
+                (4.0, 4.0),
+                (4.0, 16.0),
+                (8.0, 16.0),
+            ]);
         }
         Glyph::Power => {
             line(&[(12.0, 3.0), (12.0, 11.0)]);
@@ -345,7 +351,10 @@ impl Meter {
         let area = gtk::DrawingArea::new();
         area.set_content_height(height);
         area.set_hexpand(true);
-        let state = std::rc::Rc::new(std::cell::Cell::new((0.0_f64, crate::ui::palette::Tone::Accent)));
+        let state = std::rc::Rc::new(std::cell::Cell::new((
+            0.0_f64,
+            crate::ui::palette::Tone::Accent,
+        )));
         let s = state.clone();
         area.set_draw_func(move |w, cr, width, height| {
             let dark = adw::StyleManager::default().is_dark();
@@ -364,7 +373,11 @@ impl Meter {
             let fw = (wf * frac.clamp(0.0, 1.0)).max(if frac > 0.0 { hf } else { 0.0 });
             if fw > 0.0 {
                 let (rr, gg, bb) = tone.rgb(dark);
-                cr.set_source_rgb(f64::from(rr) / 255.0, f64::from(gg) / 255.0, f64::from(bb) / 255.0);
+                cr.set_source_rgb(
+                    f64::from(rr) / 255.0,
+                    f64::from(gg) / 255.0,
+                    f64::from(bb) / 255.0,
+                );
                 rounded(cr, 0.0, 0.0, fw, hf, r);
                 let _ = cr.fill();
             }
@@ -404,7 +417,11 @@ pub fn idle(f: impl FnOnce() + 'static) {
 
 /// Pink as text: the deeper one on light so it keeps 4.5:1
 pub fn pink() -> &'static str {
-    if adw::StyleManager::default().is_dark() { "#ff88ff" } else { "#b81fb9" }
+    if adw::StyleManager::default().is_dark() {
+        "#ff88ff"
+    } else {
+        "#b81fb9"
+    }
 }
 
 /// Change a button's text whether it holds a plain label or a glyph and a label

@@ -45,6 +45,7 @@ fn setup() -> gtk::Box {
     let name = label("", &["nm"]);
     name.set_ellipsize(gtk::pango::EllipsizeMode::End);
     name.set_max_width_chars(28);
+    name.set_width_chars(10);
     b.append(&name);
     let count = label("", &["c", "mono"]);
     b.append(&count);
@@ -52,6 +53,7 @@ fn setup() -> gtk::Box {
     b.append(&sub);
     b.append(&hbox(4, &[]));
     let pid = kit::elabel("", &["pid", "mono"]);
+    pid.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
     b.append(&pid);
     for i in 0..4 {
         let c = label("", &["col", "mono"]);
@@ -93,7 +95,10 @@ fn bind(b: &gtk::Box, r: &Row) {
         b.set_margin_start(0);
         b.add_css_class("flatrow");
     }
-    let chev = ch[0].clone().downcast::<gtk::DrawingArea>().expect("chevron slot");
+    let chev = ch[0]
+        .clone()
+        .downcast::<gtk::DrawingArea>()
+        .expect("chevron slot");
     chev.set_visible(head);
     if let Kind::Head { open } = r.kind {
         kit::set_open(&chev, open);
@@ -131,7 +136,8 @@ pub fn view(store: &gio::ListStore) -> gtk::ListView {
     });
     f.connect_bind(|_, item| {
         let item = item.downcast_ref::<gtk::ListItem>().expect("list item");
-        let (Some(obj), Some(child)) = (item.item(), item.child().and_downcast::<gtk::Box>()) else {
+        let (Some(obj), Some(child)) = (item.item(), item.child().and_downcast::<gtk::Box>())
+        else {
             return;
         };
         if let Some(r) = row_of(&obj) {
@@ -149,12 +155,14 @@ pub fn view(store: &gio::ListStore) -> gtk::ListView {
 pub fn apply(store: &gio::ListStore, rows: Vec<Row>) {
     let n = store.n_items();
     let same_keys = n as usize == rows.len()
-        && rows
-            .iter()
-            .enumerate()
-            .all(|(i, r)| store.item(i as u32).is_some_and(|o| row_of(&o).is_some_and(|x| x.key == r.key)));
+        && rows.iter().enumerate().all(|(i, r)| {
+            store
+                .item(i as u32)
+                .is_some_and(|o| row_of(&o).is_some_and(|x| x.key == r.key))
+        });
     if !same_keys {
-        let objs: Vec<glib::BoxedAnyObject> = rows.into_iter().map(glib::BoxedAnyObject::new).collect();
+        let objs: Vec<glib::BoxedAnyObject> =
+            rows.into_iter().map(glib::BoxedAnyObject::new).collect();
         store.splice(0, n, &objs);
         return;
     }

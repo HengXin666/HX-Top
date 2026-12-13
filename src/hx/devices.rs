@@ -168,7 +168,10 @@ impl DeviceWorker {
                 ("物理核心", info.physical_cpus.map(|n| n.to_string())),
                 ("插槽", info.sockets.map(|n| n.to_string())),
                 ("虚拟化", info.virtualization.clone()),
-                ("最高频率", info.max_speed.map(|hz| format!("{:.2} GHz", hz / 1e9))),
+                (
+                    "最高频率",
+                    info.max_speed.map(|hz| format!("{:.2} GHz", hz / 1e9)),
+                ),
             ]),
         );
         let gpus = if on.gpu {
@@ -189,23 +192,39 @@ impl DeviceWorker {
     }
 
     fn info(&mut self, id: &str, make: impl FnOnce() -> Info) -> Info {
-        self.infos.entry(id.to_string()).or_insert_with(make).clone()
+        self.infos
+            .entry(id.to_string())
+            .or_insert_with(make)
+            .clone()
     }
 
     pub fn sample(&mut self) -> Devices {
         let now = Instant::now();
         let cpu = self.on.cpu.then(|| self.cpu());
-        let mem = self.on.mem.then(MemoryData::new).and_then(Result::ok).map(|m| MemSample {
-            total: m.total_mem as u64,
-            avail: m.available_mem as u64,
-            swap_total: m.total_swap as u64,
-            swap_free: m.free_swap as u64,
-        });
+        let mem = self
+            .on
+            .mem
+            .then(MemoryData::new)
+            .and_then(Result::ok)
+            .map(|m| MemSample {
+                total: m.total_mem as u64,
+                avail: m.available_mem as u64,
+                swap_total: m.total_swap as u64,
+                swap_free: m.free_swap as u64,
+            });
         let gpus = self.gpus.clone().iter().map(|g| self.gpu(g)).collect();
-        let disks = if self.on.disk { self.disks(now) } else { Vec::new() };
-        let nics = if self.on.net { self.nics(now) } else { Vec::new() };
+        let disks = if self.on.disk {
+            self.disks(now)
+        } else {
+            Vec::new()
+        };
+        let nics = if self.on.net {
+            self.nics(now)
+        } else {
+            Vec::new()
+        };
         let bats = if self.on.bat { self.bats() } else { Vec::new() };
-        if self.fs_at.is_none_or(|t| t.elapsed().as_secs() >= 10) {
+        if self.fs_at.is_none_or(|t| t.elapsed().as_secs() >= 30) {
             self.fs = Arc::new(mounts::list());
             self.fs_at = Some(now);
         }
@@ -234,7 +253,11 @@ impl DeviceWorker {
                 (Some((ni, nt)), Some((oi, ot))) => {
                     let total = nt.saturating_sub(*ot) as f64;
                     let idle = ni.saturating_sub(*oi) as f64;
-                    if total > 0.0 { (1.0 - idle / total).clamp(0.0, 1.0) } else { 0.0 }
+                    if total > 0.0 {
+                        (1.0 - idle / total).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
                 }
                 _ => 0.0,
             })
@@ -293,7 +316,11 @@ impl DeviceWorker {
                 continue;
             }
             let st = |k: &str| d.disk_stats.get(k).map_or(0, |v| *v as u64);
-            let (r, w, busy) = (st("read_sectors") * 512, st("write_sectors") * 512, st("io_ticks"));
+            let (r, w, busy) = (
+                st("read_sectors") * 512,
+                st("write_sectors") * 512,
+                st("io_ticks"),
+            );
             let prev = self.prev.io.get(&path);
             let (a, b) = rate(prev, now, r, w);
             let busy_frac = prev.map(|(t, _, _, pb)| {
@@ -387,11 +414,18 @@ impl DeviceWorker {
                     ("厂商", inner.manufacturer.clone()),
                     ("型号", inner.model_name.clone()),
                     ("技术", Some(inner.technology.to_string())),
-                    ("设计容量", inner.design_capacity.map(|wh| format!("{wh:.1} Wh"))),
+                    (
+                        "设计容量",
+                        inner.design_capacity.map(|wh| format!("{wh:.1} Wh")),
+                    ),
                     ("循环次数", cycles),
                 ])
             });
-            let state = b.state.as_ref().map(ToString::to_string).unwrap_or_default();
+            let state = b
+                .state
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default();
             let charging = matches!(
                 b.state.as_ref(),
                 Ok(crate::utils::battery::State::Charging | crate::utils::battery::State::Full)

@@ -18,14 +18,41 @@ use crate::ui::mascot::{Crop, Mood, Topi};
 use crate::ui::model::{Ctx, Model};
 
 const KINDS: [(ProblemKind, &str, &str, &str); 4] = [
-    (ProblemKind::IdleHeavy, "闲置占用", "闲置却占内存", "几乎不用 CPU, 却占着内存或交换"),
-    (ProblemKind::Duplicate, "重复运行", "重复运行", "同一程序在同一目录开了多份"),
-    (ProblemKind::SustainedCpu, "一直很忙", "一直很忙", "启动以来平均占用超过半个核心"),
-    (ProblemKind::Crashes, "反复崩溃", "反复崩溃", "最近 24 小时崩溃 2 次以上"),
+    (
+        ProblemKind::IdleHeavy,
+        "闲置占用",
+        "闲置却占内存",
+        "几乎不用 CPU, 却占着内存或交换",
+    ),
+    (
+        ProblemKind::Duplicate,
+        "重复运行",
+        "重复运行",
+        "同一程序在同一目录开了多份",
+    ),
+    (
+        ProblemKind::SustainedCpu,
+        "一直很忙",
+        "一直很忙",
+        "启动以来平均占用超过半个核心",
+    ),
+    (
+        ProblemKind::Crashes,
+        "反复崩溃",
+        "反复崩溃",
+        "最近 24 小时崩溃 2 次以上",
+    ),
 ];
 
 fn key(p: &Problem) -> String {
-    format!("{:?}/{}/{}/{}/{:?}", p.kind, p.name, p.source, p.workspace, p.end_pids.first())
+    format!(
+        "{:?}/{}/{}/{}/{:?}",
+        p.kind,
+        p.name,
+        p.source,
+        p.workspace,
+        p.end_pids.first()
+    )
 }
 
 pub struct Problems {
@@ -135,7 +162,10 @@ impl Problems {
             let Some(h) = c.model.borrow().hx.clone() else {
                 return;
             };
-            let pids: Vec<i32> = safe_problems(&h.problems).iter().flat_map(|p| p.end_pids.iter().copied()).collect();
+            let pids: Vec<i32> = safe_problems(&h.problems)
+                .iter()
+                .flat_map(|p| p.end_pids.iter().copied())
+                .collect();
             dialogs::confirm_kill(&c, &h.analysis, &pids, "都标着可以关");
         });
         this
@@ -165,7 +195,10 @@ impl Problems {
         }
         set(&self.tabs[0].1, &ps.len().to_string());
         for (i, (kind, ..)) in KINDS.iter().enumerate() {
-            set(&self.tabs[i + 1].1, &ps.iter().filter(|p| p.kind == *kind).count().to_string());
+            set(
+                &self.tabs[i + 1].1,
+                &ps.iter().filter(|p| p.kind == *kind).count().to_string(),
+            );
         }
         let safe = safe_problems(ps);
         set_btn(&self.end_safe, &format!("结束可以关的 {} 项", safe.len()));
@@ -193,11 +226,14 @@ impl Problems {
             }
             let tot = match kind {
                 ProblemKind::SustainedCpu => format!("{} 个", list.len()),
-                ProblemKind::Crashes => format!("{} 次", list.iter().map(|p| p.count).sum::<usize>()),
+                ProblemKind::Crashes => {
+                    format!("{} 次", list.iter().map(|p| p.count).sum::<usize>())
+                }
                 _ => bytes(list.iter().map(|p| p.rss_bytes + p.swap_bytes).sum()),
             };
             let open = self.tab.get() != 0 || self.open.borrow().contains(kind);
-            self.folds.append(&self.fold(*kind, title, desc, &list, open, &tot, sel.as_deref()));
+            self.folds
+                .append(&self.fold(*kind, title, desc, &list, open, &tot, sel.as_deref()));
         }
         kit::clear(&self.side);
         if let Some(p) = ps.iter().find(|p| Some(key(p)) == sel) {
@@ -275,7 +311,11 @@ impl Problems {
     fn detail(&self, m: &Model, p: &Problem) -> gtk::Box {
         let h = m.hx.as_ref().expect("checked by render");
         let a = &h.analysis;
-        let pid = p.end_pids.first().copied().filter(|pid| a.snap.procs.contains_key(pid));
+        let pid = p
+            .end_pids
+            .first()
+            .copied()
+            .filter(|pid| a.snap.procs.contains_key(pid));
         let sub = hbox(6, &[]);
         sub.append(&label(super::overview::kind_short(p.kind), &["fs12", "t3"]));
         sub.append(&kit::safety_tag(p.safety));
@@ -299,7 +339,11 @@ impl Problems {
                 advice: &p.recommendation,
                 cmd,
             },
-            if p.safety == Some(crate::hx::rules::Safety::Keep) { Vec::new() } else { p.end_pids.clone() },
+            if p.safety == Some(crate::hx::rules::Safety::Keep) {
+                Vec::new()
+            } else {
+                p.end_pids.clone()
+            },
             dir,
         )
     }
@@ -330,4 +374,3 @@ impl Page for Problems {
         }
     }
 }
-

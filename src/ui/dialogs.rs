@@ -125,12 +125,14 @@ pub fn kill_items(a: &Analysis, pids: &[i32]) -> Vec<KillItem> {
             let p = &a.snap.procs[pid];
             let at = &a.attrs[pid];
             KillItem {
-                name: at.rule.map_or_else(|| p.info.exe_name().to_string(), |r| r.title.to_string()),
+                name: at
+                    .rule
+                    .map_or_else(|| p.info.exe_name().to_string(), |r| r.title.to_string()),
                 pid: *pid,
                 bytes: p.mem_bytes(),
                 source: [at.source.display(), at.workspace.display()]
                     .into_iter()
-                    .filter(|s| !s.is_empty())
+                    .filter(|s| s.chars().any(char::is_alphanumeric))
                     .collect::<Vec<_>>()
                     .join(" · "),
                 refused: a.protected_reason(*pid),
@@ -151,7 +153,11 @@ pub fn confirm_kill(ctx: &Rc<Ctx>, a: &Analysis, pids: &[i32], why: &str) {
     }
     let ok: Vec<&KillItem> = items.iter().filter(|i| i.refused.is_none()).collect();
     let total: u64 = ok.iter().map(|i| i.bytes).sum();
-    let mut sub = if why.is_empty() { String::new() } else { format!("{why}, ") };
+    let mut sub = if why.is_empty() {
+        String::new()
+    } else {
+        format!("{why}, ")
+    };
     sub.push_str(&format!(
         "合计腾出 <span font_family=\"monospace\" weight=\"bold\">{}</span>",
         bytes(total)
@@ -189,7 +195,10 @@ pub fn confirm_kill(ctx: &Rc<Ctx>, a: &Analysis, pids: &[i32], why: &str) {
     }
     d.body.append(&list);
     if items.len() > shown {
-        d.body.append(&label(&format!("还有 {} 个", items.len() - shown), &["fs12", "t3"]));
+        d.body.append(&label(
+            &format!("还有 {} 个", items.len() - shown),
+            &["fs12", "t3"],
+        ));
     }
     let note = label(
         "先发 SIGTERM 让它们自己退出, 宽限期后还在才 SIGKILL; 动手前按 pid 和启动时间再核对一次, 不会误杀新起的进程",
@@ -214,15 +223,20 @@ pub fn confirm_kill(ctx: &Rc<Ctx>, a: &Analysis, pids: &[i32], why: &str) {
         let targets = targets.clone();
         let c = c.clone();
         glib::spawn_future_local(async move {
-            let report = gtk::gio::spawn_blocking(move || kill::end(&targets, std::time::Duration::from_secs(5)))
-                .await
-                .unwrap_or_default();
+            let report = gtk::gio::spawn_blocking(move || {
+                kill::end(&targets, std::time::Duration::from_secs(5))
+            })
+            .await
+            .unwrap_or_default();
             let done = report.ended.len() + report.killed.len() + report.gone.len();
             let text = if report.ok() {
                 format!("已结束 {done} 个进程")
             } else {
                 let (pid, why) = &report.failed[0];
-                format!("结束了 {done} 个, {} 个没能结束 (pid {pid}: {why})", report.failed.len())
+                format!(
+                    "结束了 {done} 个, {} 个没能结束 (pid {pid}: {why})",
+                    report.failed.len()
+                )
             };
             c.toast(&text);
             c.refresh();
@@ -277,7 +291,11 @@ pub fn about(ctx: &Rc<Ctx>) {
     close.connect_clicked(move |_| dd.close());
     let w = ctx.window.clone();
     site.connect_clicked(move |_| {
-        gtk::UriLauncher::new("https://github.com/HengXin666/HX-Top").launch(Some(&w), gtk::gio::Cancellable::NONE, |_| {});
+        gtk::UriLauncher::new("https://github.com/HengXin666/HX-Top").launch(
+            Some(&w),
+            gtk::gio::Cancellable::NONE,
+            |_| {},
+        );
     });
     let c = ctx.clone();
     let dd = d.clone();

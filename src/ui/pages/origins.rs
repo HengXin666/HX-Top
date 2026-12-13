@@ -41,7 +41,7 @@ pub fn group_row(ctx: &Rc<Ctx>, a: &Analysis, groups: &[&Group], name: &str) -> 
     main.append(&t);
     let mut sub = vec![g.source.kind.label().to_string()];
     let ws = g.workspace.display();
-    if !ws.is_empty() {
+    if ws.chars().any(char::is_alphanumeric) {
         sub.push(ws);
     }
     let mut ports: Vec<u16> = groups.iter().flat_map(|g| a.group_ports(g)).collect();
@@ -62,7 +62,11 @@ pub fn group_row(ctx: &Rc<Ctx>, a: &Analysis, groups: &[&Group], name: &str) -> 
     vs.set_xalign(1.0);
     v.append(&vs);
     r.append(&v);
-    let pids: Vec<i32> = groups.iter().flat_map(|g| a.group_targets(g)).map(|t| t.pid).collect();
+    let pids: Vec<i32> = groups
+        .iter()
+        .flat_map(|g| a.group_targets(g))
+        .map(|t| t.pid)
+        .collect();
     let end = kit::btn("结束", &["gh", "sm"]);
     end.set_valign(gtk::Align::Center);
     end.set_sensitive(!pids.is_empty());
@@ -107,7 +111,12 @@ impl Origins {
             return;
         };
         let a = &h.analysis;
-        let key: String = a.groups.iter().map(|g| g.id.as_str()).collect::<Vec<_>>().join("|");
+        let key: String = a
+            .groups
+            .iter()
+            .map(|g| g.id.as_str())
+            .collect::<Vec<_>>()
+            .join("|");
         {
             let mut b = self.built.borrow_mut();
             if !force && b.0 == key && b.1.is_some_and(|t| t.elapsed().as_secs() < 15) {

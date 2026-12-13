@@ -76,7 +76,13 @@ impl Cell {
         let sub = label("", &["s"]);
         sub.set_ellipsize(gtk::pango::EllipsizeMode::End);
         root.append(&sub);
-        Self { root, value, unit, sub, key }
+        Self {
+            root,
+            value,
+            unit,
+            sub,
+            key,
+        }
     }
 
     pub fn set(&self, v: &str, u: &str, s: &str, bad: bool) {
@@ -120,7 +126,14 @@ pub struct BigChart {
 }
 
 impl BigChart {
-    pub fn new(ctx: &Ctx, lines: Vec<Line>, max: Option<f64>, legend: &[(&str, &str)], height: i32, axis: &str) -> Self {
+    pub fn new(
+        ctx: &Ctx,
+        lines: Vec<Line>,
+        max: Option<f64>,
+        legend: &[(&str, &str)],
+        height: i32,
+        axis: &str,
+    ) -> Self {
         let root = kit::card(&[]);
         root.set_hexpand(true);
         let inner = vbox(0, &[]);
@@ -161,7 +174,12 @@ impl BigChart {
         ax.append(&label("现在", &["mono", "t3", "fs11"]));
         inner.append(&ax);
         root.append(&inner);
-        Self { root, value, caption, chart }
+        Self {
+            root,
+            value,
+            caption,
+            chart,
+        }
     }
 }
 
@@ -289,7 +307,10 @@ impl Overview {
                 return;
             };
             drop(m);
-            let pids: Vec<i32> = safe_problems(&h.problems).iter().flat_map(|p| p.end_pids.iter().copied()).collect();
+            let pids: Vec<i32> = safe_problems(&h.problems)
+                .iter()
+                .flat_map(|p| p.end_pids.iter().copied())
+                .collect();
             dialogs::confirm_kill(&c, &h.analysis, &pids, "都标着可以关");
         });
         this
@@ -310,16 +331,26 @@ impl Overview {
         let title = if n == 0 {
             format!("都挺好, 没有要处理的{tail}")
         } else {
-            format!("有 <span foreground=\"{}\">{n}</span> 项值得看一眼{tail}", kit::pink())
+            format!(
+                "有 <span foreground=\"{}\">{n}</span> 项值得看一眼{tail}",
+                kit::pink()
+            )
         };
         if self.hero_t.label() != title {
             self.hero_t.set_markup(&title);
         }
         let mut sub = Vec::new();
         if !safe.is_empty() {
-            sub.push(format!("其中 {} 项可以直接关, 能腾出 {}", safe.len(), bytes(freed)));
+            sub.push(format!(
+                "其中 {} 项可以直接关, 能腾出 {}",
+                safe.len(),
+                bytes(freed)
+            ));
         } else if n == 0 {
-            sub.push(format!("{} 个进程里没有闲着占内存, 重复运行或一直很忙的", h.analysis.snap.procs.len()));
+            sub.push(format!(
+                "{} 个进程里没有闲着占内存, 重复运行或一直很忙的",
+                h.analysis.snap.procs.len()
+            ));
         }
         if let Some(f) = home {
             sub.push(format!("/home 只剩 {}", bytes(f.avail)));
@@ -347,19 +378,38 @@ impl Overview {
         let [mem, swap, gpu, home, temp, net] = &self.cells;
         if let Some(x) = &d.mem {
             let (u, _) = split(&bytes(x.used()));
-            mem.set(&u, &format!(" / {}", bytes(x.total)), &format!("可用 {}", bytes(x.avail)), false);
+            mem.set(
+                &u,
+                &format!(" / {}", bytes(x.total)),
+                &format!("可用 {}", bytes(x.avail)),
+                false,
+            );
             let (s, _) = split(&bytes(x.swap_used()));
             let pct = x.swap_used() as f64 / x.swap_total.max(1) as f64 * 100.0;
             let heavy = pct > 50.0;
             let note = if heavy { ", 换出偏多" } else { "" };
-            swap.set(&s, &format!(" / {}", bytes(x.swap_total)), &format!("占 {pct:.0}%{note}"), heavy);
+            swap.set(
+                &s,
+                &format!(" / {}", bytes(x.swap_total)),
+                &format!("占 {pct:.0}%{note}"),
+                heavy,
+            );
         }
-        match d.gpus.iter().max_by(|a, b| a.usage.unwrap_or(0.0).total_cmp(&b.usage.unwrap_or(0.0))) {
+        match d
+            .gpus
+            .iter()
+            .max_by(|a, b| a.usage.unwrap_or(0.0).total_cmp(&b.usage.unwrap_or(0.0)))
+        {
             Some(g) => {
                 set(&gpu.key, "显卡");
                 let mut s = vec![g.name.clone()];
                 s.extend(g.temp.map(|t| format!("{t:.0}°C")));
-                gpu.set(&format!("{:.0}", g.usage.unwrap_or(0.0) * 100.0), "%", &s.join(" · "), false);
+                gpu.set(
+                    &format!("{:.0}", g.usage.unwrap_or(0.0) * 100.0),
+                    "%",
+                    &s.join(" · "),
+                    false,
+                );
             }
             None => {
                 set(&gpu.key, "进程");
@@ -369,19 +419,40 @@ impl Overview {
         }
         if let Some(f) = m.home_fs() {
             let (v, u) = split(&bytes(f.avail));
-            home.set(&v, &format!(" {u}"), &format!("已用 {:.0}%", f.used_fraction() * 100.0), f.is_full());
+            home.set(
+                &v,
+                &format!(" {u}"),
+                &format!("已用 {:.0}%", f.used_fraction() * 100.0),
+                f.is_full(),
+            );
         }
         if let Some(c) = &d.cpu {
             let load = std::fs::read_to_string("/proc/loadavg")
                 .ok()
                 .and_then(|s| s.split_whitespace().next().map(str::to_string))
                 .unwrap_or_default();
-            let t = c.temp.map(|t| format!("{t:.0}")).unwrap_or_else(|| "—".into());
-            temp.set(&t, "°C", &format!("{} 线程 · 负载 {load}", c.threads.len()), false);
+            let t = c
+                .temp
+                .map(|t| format!("{t:.0}"))
+                .unwrap_or_else(|| "—".into());
+            temp.set(
+                &t,
+                "°C",
+                &format!("{} 线程 · 负载 {load}", c.threads.len()),
+                false,
+            );
         }
-        let (rx, tx) = (chart::last(h, "rx").unwrap_or(0.0), chart::last(h, "tx").unwrap_or(0.0));
+        let (rx, tx) = (
+            chart::last(h, "rx").unwrap_or(0.0),
+            chart::last(h, "tx").unwrap_or(0.0),
+        );
         let (v, u) = split(&rate(rx));
-        net.set(&v, &format!(" {u}"), &format!("下行 · 上行 {}", rate(tx)), false);
+        net.set(
+            &v,
+            &format!(" {u}"),
+            &format!("下行 · 上行 {}", rate(tx)),
+            false,
+        );
     }
 
     fn lists(&self, m: &Model) {
@@ -389,9 +460,14 @@ impl Overview {
             return;
         };
         let a = &h.analysis;
-        let key: String = h.problems.iter().take(5).map(|p| format!("{}{}|", p.name, p.count)).collect();
+        let key: String = h
+            .problems
+            .iter()
+            .take(5)
+            .map(|p| format!("{}{}|", p.name, p.count))
+            .collect();
         let mut built = self.built.borrow_mut();
-        let stale = built.1.is_none_or(|t| t.elapsed().as_secs() >= 5);
+        let stale = built.1.is_none_or(|t| t.elapsed().as_secs() >= 15);
         if built.0 == key && !stale {
             return;
         }
@@ -409,7 +485,10 @@ impl Overview {
         kit::clear(&self.top_list);
         let mut groups: Vec<_> = a.groups.iter().collect();
         groups.sort_by_key(|g| std::cmp::Reverse(g.rss_bytes + g.swap_bytes));
-        let max = groups.first().map_or(1, |g| g.rss_bytes + g.swap_bytes).max(1);
+        let max = groups
+            .first()
+            .map_or(1, |g| g.rss_bytes + g.swap_bytes)
+            .max(1);
         for (i, g) in groups.iter().take(5).enumerate() {
             let total = g.rss_bytes + g.swap_bytes;
             let name = group_label(a, g);
@@ -422,16 +501,24 @@ impl Overview {
             let n = label(&name, &["tn"]);
             n.set_ellipsize(gtk::pango::EllipsizeMode::End);
             line.append(&n);
-            let kind = g.workspace.project.as_deref().and_then(|p| p.file_name()).map_or_else(
-                || g.source.kind.label().to_string(),
-                |p| p.to_string_lossy().into_owned(),
-            );
+            let kind = g
+                .workspace
+                .project
+                .as_deref()
+                .and_then(|p| p.file_name())
+                .map_or_else(
+                    || g.source.kind.label().to_string(),
+                    |p| p.to_string_lossy().into_owned(),
+                );
             let k = kit::elabel(&kind, &["tk"]);
             line.append(&k);
             line.append(&label(&bytes(total), &["val", "mono"]));
             col.append(&line);
             let meter = kit::Meter::new(4);
-            meter.set(total as f64 / max as f64, if i == 0 { Tone::Accent } else { Tone::Neutral });
+            meter.set(
+                total as f64 / max as f64,
+                if i == 0 { Tone::Accent } else { Tone::Neutral },
+            );
             col.append(&meter.area);
             r.append(&col);
             self.top_list.append(&r);
@@ -501,7 +588,11 @@ pub fn problem_row(ctx: &Rc<Ctx>, p: &Problem, with_tile: bool) -> gtk::Box {
     end.set_valign(gtk::Align::Center);
     let keep = p.safety == Some(Safety::Keep) || p.end_pids.is_empty();
     if keep {
-        end.set_label(if p.end_pids.is_empty() { "看看" } else { "别关" });
+        end.set_label(if p.end_pids.is_empty() {
+            "看看"
+        } else {
+            "别关"
+        });
         end.set_sensitive(!p.end_pids.is_empty() && p.safety != Some(Safety::Keep));
     }
     let pids = p.end_pids.clone();

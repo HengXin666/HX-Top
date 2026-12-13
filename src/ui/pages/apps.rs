@@ -32,14 +32,20 @@ fn merged<'a>(a: &'a crate::hx::Analysis, kinds: &[SourceKind]) -> Vec<(String, 
             None => out.push((l, vec![g])),
         }
     }
-    out.sort_by_key(|(_, gs)| std::cmp::Reverse(gs.iter().map(|g| g.rss_bytes + g.swap_bytes).sum::<u64>()));
+    out.sort_by_key(|(_, gs)| {
+        std::cmp::Reverse(gs.iter().map(|g| g.rss_bytes + g.swap_bytes).sum::<u64>())
+    });
     out
 }
 
 impl Apps {
     pub fn new(ctx: &Rc<Ctx>) -> Rc<Self> {
         let body = vbox(0, &[]);
-        let head = kit::section("打开的应用", "桌面应用, 编辑器和 Agent, 子进程合在一起算", None);
+        let head = kit::section(
+            "打开的应用",
+            "桌面应用, 编辑器和 Agent, 子进程合在一起算",
+            None,
+        );
         body.append(&head.root);
         let list = vbox(0, &["lst"]);
         body.append(&list);
@@ -84,7 +90,12 @@ impl Page for Apps {
         let a = &h.analysis;
         let apps = merged(a, &[SourceKind::App, SourceKind::Ide, SourceKind::Agent]);
         let rest = merged(a, &[SourceKind::Terminal, SourceKind::Container]);
-        let key: String = apps.iter().chain(&rest).map(|(n, _)| n.as_str()).collect::<Vec<_>>().join("|");
+        let key: String = apps
+            .iter()
+            .chain(&rest)
+            .map(|(n, _)| n.as_str())
+            .collect::<Vec<_>>()
+            .join("|");
         {
             let mut b = self.built.borrow_mut();
             if b.0 == key && b.1.is_some_and(|t| t.elapsed().as_secs() < 10) {

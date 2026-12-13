@@ -21,7 +21,12 @@ pub struct Stat {
     pub bad: bool,
 }
 
-pub fn stat(key: &'static str, value: impl Into<String>, unit: impl Into<String>, sub: impl Into<String>) -> Stat {
+pub fn stat(
+    key: &'static str,
+    value: impl Into<String>,
+    unit: impl Into<String>,
+    sub: impl Into<String>,
+) -> Stat {
     Stat {
         key,
         value: value.into(),
@@ -39,6 +44,9 @@ pub struct Item {
 }
 
 /// What a kind of device supplies to its page
+/// The chart lines and the top of their scale
+pub type Lines = (Vec<Line>, Option<f64>);
+
 pub struct Spec {
     pub id: &'static str,
     pub kick: &'static str,
@@ -50,7 +58,7 @@ pub struct Spec {
     /// Names of the devices of this kind, for the switch
     pub names: fn(&Model) -> Vec<String>,
     pub desc: fn(&Model, usize) -> String,
-    pub lines: fn(&Model, usize) -> (Vec<Line>, Option<f64>),
+    pub lines: fn(&Model, usize) -> Lines,
     pub big: fn(&Model, usize) -> (String, String),
     pub stats: fn(&Model, usize) -> Vec<Stat>,
     pub items: fn(&Model, usize) -> Vec<Item>,
@@ -120,9 +128,20 @@ impl DevicePage {
         this
     }
 
-    fn switch(&self, names: Vec<String>) {
+    fn switch(&self, m: &Model, names: Vec<String>) {
         if *self.seg_names.borrow() == names {
             return;
+        }
+        if self.seg_names.borrow().is_empty() && self.spec.id == "gpu" {
+            // open on the GPU that reports the most, usually the discrete one
+            let best = m
+                .dev
+                .gpus
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, g)| (g.usage.is_some(), g.vram_total.unwrap_or(0)))
+                .map_or(0, |(i, _)| i);
+            self.index.set(best);
         }
         kit::clear(&self.seg);
         let mut first: Option<gtk::ToggleButton> = None;
@@ -159,7 +178,11 @@ impl Page for DevicePage {
     }
     fn head(&self, m: &Model) -> Head {
         let n = (self.spec.names)(m).len();
-        let desc = if n == 0 { "没有找到这类设备".into() } else { (self.spec.desc)(m, self.index.get().min(n - 1)) };
+        let desc = if n == 0 {
+            "没有找到这类设备".into()
+        } else {
+            (self.spec.desc)(m, self.index.get().min(n - 1))
+        };
         Head {
             kick: self.spec.kick,
             title: self.spec.title,
@@ -171,7 +194,7 @@ impl Page for DevicePage {
     }
     fn update(&self, m: &Model) {
         let names = (self.spec.names)(m);
-        self.switch(names.clone());
+        self.switch(m, names.clone());
         if names.is_empty() {
             return;
         }
@@ -230,7 +253,7 @@ impl Page for DevicePage {
                 let vl = label(v, if missing { &["t3"][..] } else { &[][..] });
                 vl.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
                 vl.set_max_width_chars(36);
-                if v.chars().all(|c| c.is_ascii()) {
+                if v.is_ascii() {
                     vl.add_css_class("mono");
                 }
                 r.append(&vl);
