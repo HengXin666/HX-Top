@@ -12,27 +12,12 @@ use gtk::glib;
 use crate::hx::kill::{self, Target};
 
 use super::hx_overview::Overview;
+use super::hx_procs::ProcsView;
 use super::hx_render::HxData;
 use super::hx_storage::StorageView;
 
-/// Widest the Problems and Origins lists grow, so a long problem stays on one line on a wide window
-const LIST_MAX_WIDTH: i32 = 1320;
-
-/// AdwPreferencesPage keeps its clamp private; find it in the page's own children and widen it
-fn widen_clamps(widget: &gtk::Widget) {
-    if let Some(clamp) = widget.downcast_ref::<adw::ClampScrollable>() {
-        clamp.set_maximum_size(LIST_MAX_WIDTH);
-        clamp.set_tightening_threshold(LIST_MAX_WIDTH * 3 / 4);
-    } else if let Some(clamp) = widget.downcast_ref::<adw::Clamp>() {
-        clamp.set_maximum_size(LIST_MAX_WIDTH);
-        clamp.set_tightening_threshold(LIST_MAX_WIDTH * 3 / 4);
-    }
-    let mut child = widget.first_child();
-    while let Some(c) = child {
-        widen_clamps(&c);
-        child = c.next_sibling();
-    }
-}
+/// Widest the Problems and Origins lists grow
+const LIST_MAX_WIDTH: i32 = 1240;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum HxPageKind {
@@ -40,6 +25,7 @@ pub enum HxPageKind {
     Overview,
     Problems,
     Origins,
+    Processes,
     Storage,
 }
 
@@ -49,6 +35,7 @@ impl HxPageKind {
             HxPageKind::Overview => "overview",
             HxPageKind::Problems => "problems",
             HxPageKind::Origins => "origins",
+            HxPageKind::Processes => "processes",
             HxPageKind::Storage => "storage",
         }
     }
@@ -58,16 +45,18 @@ impl HxPageKind {
             HxPageKind::Overview => "总览",
             HxPageKind::Problems => "问题清单",
             HxPageKind::Origins => "来源",
+            HxPageKind::Processes => "进程",
             HxPageKind::Storage => "存储",
         }
     }
 
-    fn icon(self) -> &'static str {
+    fn icon(self) -> &'static [&'static str] {
         match self {
-            HxPageKind::Overview => "view-grid-symbolic",
-            HxPageKind::Problems => "dialog-warning-symbolic",
-            HxPageKind::Origins => "system-processes-symbolic",
-            HxPageKind::Storage => "drive-harddisk-symbolic",
+            HxPageKind::Overview => &["view-grid-symbolic", "view-app-grid-symbolic"],
+            HxPageKind::Problems => &["info-symbolic", "dialog-information-symbolic"],
+            HxPageKind::Origins => &["vcs-branch-symbolic", "system-processes-symbolic"],
+            HxPageKind::Processes => &["view-list-symbolic", "view-list-details-symbolic"],
+            HxPageKind::Storage => &["drive-harddisk-symbolic", "hdd-symbolic"],
         }
     }
 
@@ -76,6 +65,7 @@ impl HxPageKind {
             HxPageKind::Overview => super::OVERVIEW_PRIMARY_ORD,
             HxPageKind::Problems => super::PROBLEMS_PRIMARY_ORD,
             HxPageKind::Origins => super::ORIGINS_PRIMARY_ORD,
+            HxPageKind::Processes => super::HX_PROCESSES_PRIMARY_ORD,
             HxPageKind::Storage => super::STORAGE_PRIMARY_ORD,
         }
     }
@@ -95,9 +85,10 @@ mod imp {
         pub kind: Cell<HxPageKind>,
         pub toast_overlay: adw::ToastOverlay,
         pub stack: gtk::Stack,
-        pub prefs: adw::PreferencesPage,
+        pub scroller: gtk::ScrolledWindow,
+        pub content: gtk::Box,
         pub empty: adw::StatusPage,
-        pub groups: RefCell<Vec<adw::PreferencesGroup>>,
+        pub groups: RefCell<Vec<gtk::Widget>>,
         /// Item keys of the last build; while they match, rows are updated in place
         pub layout: RefCell<String>,
         /// Top-level rows by item key
@@ -106,6 +97,7 @@ mod imp {
         pub latest: RefCell<Option<Rc<HxData>>>,
         pub overview: RefCell<Option<Rc<Overview>>>,
         pub storage: RefCell<Option<Rc<StorageView>>>,
+        pub procs: RefCell<Option<Rc<ProcsView>>>,
         pub expanded: RefCell<HashSet<String>>,
         /// Member rows of expanded origin groups
         pub members: RefCell<HashMap<String, Vec<adw::ActionRow>>>,
@@ -142,7 +134,8 @@ mod imp {
                 kind: Cell::default(),
                 toast_overlay: adw::ToastOverlay::new(),
                 stack: gtk::Stack::new(),
-                prefs: adw::PreferencesPage::new(),
+                scroller: gtk::ScrolledWindow::new(),
+                content: gtk::Box::new(gtk::Orientation::Vertical, 12),
                 empty: adw::StatusPage::new(),
                 groups: RefCell::default(),
                 layout: RefCell::default(),
@@ -151,6 +144,7 @@ mod imp {
                 latest: RefCell::default(),
                 overview: RefCell::default(),
                 storage: RefCell::default(),
+                procs: RefCell::default(),
                 expanded: RefCell::default(),
                 members: RefCell::default(),
                 uses_progress_bar: Cell::new(false),
@@ -177,11 +171,18 @@ mod imp {
     impl ObjectImpl for ResHxPage {
         fn constructed(&self) {
             self.parent_constructed();
-            widen_clamps(self.prefs.upcast_ref());
-            self.stack.add_named(&self.prefs, Some("list"));
+            self.content.add_css_class("hx-page-content");
+            let clamp = adw::Clamp::builder()
+                .maximum_size(LIST_MAX_WIDTH)
+                .tightening_threshold(LIST_MAX_WIDTH * 3 / 4)
+                .child(&self.content)
+                .build();
+            self.scroller.set_hscrollbar_policy(gtk::PolicyType::Never);
+            self.scroller.set_child(Some(&clamp));
+            self.stack.add_named(&self.scroller, Some("list"));
             self.stack.add_named(&self.empty, Some("empty"));
             self.empty.set_icon_name(Some("emblem-ok-symbolic"));
-            self.empty.set_title("正在检查…");
+            self.empty.set_title("正在读取…");
             self.stack.set_visible_child_name("empty");
             self.toast_overlay.set_child(Some(&self.stack));
             self.obj().set_child(Some(&self.toast_overlay));
@@ -217,13 +218,18 @@ impl ResHxPage {
         imp.kind.set(kind);
         imp.set_tab_id(kind.tab_id());
         imp.set_tab_name(kind.title());
-        *imp.icon.borrow_mut() = ThemedIcon::new(kind.icon()).into();
+        *imp.icon.borrow_mut() = ThemedIcon::from_names(kind.icon()).into();
         imp.primary_ord.set(kind.ord());
         if kind == HxPageKind::Overview {
             let overview = Overview::new();
             imp.stack.add_named(&overview.root, Some("overview"));
             imp.stack.set_visible_child_name("overview");
             *imp.overview.borrow_mut() = Some(overview);
+        } else if kind == HxPageKind::Processes {
+            let procs = ProcsView::new();
+            imp.stack.add_named(&procs.root, Some("procs"));
+            imp.stack.set_visible_child_name("procs");
+            *imp.procs.borrow_mut() = Some(procs);
         } else if kind == HxPageKind::Storage {
             let storage = StorageView::new();
             imp.stack.add_named(&storage.root, Some("storage"));
@@ -235,6 +241,19 @@ impl ResHxPage {
 
     pub fn overview(&self) -> Option<Rc<Overview>> {
         self.imp().overview.borrow().clone()
+    }
+
+    pub fn procs(&self) -> Option<Rc<ProcsView>> {
+        self.imp().procs.borrow().clone()
+    }
+
+    /// What sits right of the title in the page header: the overview's machine line, the
+    /// Processes page's grouping switch
+    pub fn header_extra(&self) -> Option<gtk::Widget> {
+        if let Some(o) = self.overview() {
+            return Some(o.meta.clone().upcast());
+        }
+        self.procs().map(|p| p.seg.clone().upcast())
     }
 
     pub fn kind(&self) -> HxPageKind {
@@ -272,7 +291,7 @@ impl ResHxPage {
     pub fn replace_groups(
         &self,
         layout: String,
-        groups: Vec<adw::PreferencesGroup>,
+        groups: Vec<gtk::Widget>,
         rows: HashMap<String, gtk::Widget>,
     ) {
         let imp = self.imp();
@@ -281,19 +300,17 @@ impl ResHxPage {
         imp.built_at.set(Some(Instant::now()));
         imp.members.borrow_mut().clear();
         for g in imp.groups.borrow_mut().drain(..) {
-            imp.prefs.remove(&g);
+            imp.content.remove(&g);
         }
         if groups.is_empty() {
             imp.empty.set_title(match self.kind() {
                 HxPageKind::Origins => "没有读到进程",
-                _ => "暂时没有需要处理的进程",
+                _ => "没有问题",
             });
-            imp.empty
-                .set_description(Some("这一页打开时每隔几秒检查一次, 关掉窗口就不再占用资源"));
             imp.stack.set_visible_child_name("empty");
         } else {
             for g in &groups {
-                imp.prefs.add(g);
+                imp.content.append(g);
             }
             imp.stack.set_visible_child_name("list");
         }

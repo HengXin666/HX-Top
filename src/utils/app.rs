@@ -352,6 +352,10 @@ impl App {
         self.processes.retain(|p| *p != process.data.pid);
     }
 
+    pub fn pids(&self) -> &[i32] {
+        &self.processes
+    }
+
     #[must_use]
     pub fn is_running(&self) -> bool {
         !self.processes.is_empty()

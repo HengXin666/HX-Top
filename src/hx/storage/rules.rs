@@ -329,6 +329,83 @@ pub static RULES: &[Rule] = &[
     ),
 ];
 
+/// What a suggestion is, for the folds of the Storage page
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Category {
+    Cache,
+    Build,
+    Worktree,
+    Trash,
+    Info,
+}
+
+impl Category {
+    pub const ALL: [Category; 5] = [
+        Category::Cache,
+        Category::Build,
+        Category::Worktree,
+        Category::Trash,
+        Category::Info,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Category::Cache => "缓存",
+            Category::Build => "构建产物",
+            Category::Worktree => "工作树",
+            Category::Trash => "回收站",
+            Category::Info => "仅提示",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Category::Cache => "cache",
+            Category::Build => "build",
+            Category::Worktree => "worktree",
+            Category::Trash => "trash",
+            Category::Info => "info",
+        }
+    }
+}
+
+impl Rule {
+    pub fn category(&self) -> Category {
+        if self.info_only {
+            return Category::Info;
+        }
+        if self.id == "trash" {
+            return Category::Trash;
+        }
+        match self.target {
+            Target::Artifact { .. } => Category::Build,
+            Target::Worktree { .. } => Category::Worktree,
+            _ => Category::Cache,
+        }
+    }
+}
+
 pub fn rule(id: &str) -> Option<&'static Rule> {
     RULES.iter().find(|r| r.id == id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rules_fall_into_categories() {
+        assert_eq!(rule("trash").map(Rule::category), Some(Category::Trash));
+        assert_eq!(rule("uv").map(Rule::category), Some(Category::Cache));
+        assert_eq!(
+            rule("node-modules").map(Rule::category),
+            Some(Category::Build)
+        );
+        assert!(
+            RULES
+                .iter()
+                .filter(|r| r.info_only)
+                .all(|r| r.category() == Category::Info)
+        );
+    }
 }

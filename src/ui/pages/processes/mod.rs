@@ -1,3 +1,4 @@
+mod groups;
 pub mod process_entry;
 mod process_name_cell;
 
@@ -30,10 +31,11 @@ use crate::utils::process::ProcessAction;
 use crate::utils::settings::SETTINGS;
 use crate::utils::units::{convert_speed, convert_storage, format_time};
 
+use self::groups::{Groups, entry_of};
 use self::process_entry::ProcessEntry;
 use self::process_name_cell::ResProcessNameCell;
 
-pub const TAB_ID: &str = "processes";
+pub const TAB_ID: &str = "process-table";
 
 static LONGEST_PRIORITY_LABEL: LazyLock<u32> = LazyLock::new(|| {
     // make sure that no matter how short the longest current locale's translation for a priority may be, a signed
@@ -106,6 +108,7 @@ mod imp {
         #[template_child]
         pub end_process_menu_multiple: TemplateChild<gio::MenuModel>,
         pub store: RefCell<gio::ListStore>,
+        pub groups: RefCell<Groups>,
         pub selection_model: RefCell<gtk::MultiSelection>,
         pub filter_model: RefCell<gtk::FilterListModel>,
         pub sort_model: RefCell<gtk::SortListModel>,
@@ -173,6 +176,7 @@ mod imp {
                 end_process_menu: Default::default(),
                 end_process_menu_multiple: Default::default(),
                 store: gio::ListStore::new::<ProcessEntry>().into(),
+                groups: Default::default(),
                 selection_model: RefCell::new(glib::object::Object::new::<gtk::MultiSelection>()),
                 filter_model: Default::default(),
                 sort_model: Default::default(),
@@ -415,7 +419,11 @@ impl ResProcesses {
             #[weak(rename_to = this)]
             self,
             move |_, _, x, y| {
-                if let Some(entry) = item.item().and_downcast::<ProcessEntry>() {
+                if let Some(entry) = item
+                    .item()
+                    .and_then(|o| entry_of(&o))
+                    .filter(|e| !e.is_group())
+                {
                     let imp = this.imp();
 
                     let selected = this.get_selected_process_entries();
@@ -463,9 +471,14 @@ impl ResProcesses {
         let columns = imp.columns.borrow_mut();
 
         let store = gio::ListStore::new::<ProcessEntry>();
+        let tree = imp.groups.borrow().tree.clone();
+
+        // tree rows sorted within their level by the column sorter, then filtered by the search
+        let row_sorter = gtk::TreeListRowSorter::new(column_view.sorter());
+        let sort_model = gtk::SortListModel::new(Some(tree), Some(row_sorter));
 
         let filter_model = gtk::FilterListModel::new(
-            Some(store.clone()),
+            Some(sort_model.clone()),
             Some(gtk::CustomFilter::new(clone!(
                 #[strong(rename_to = this)]
                 self,
@@ -473,9 +486,7 @@ impl ResProcesses {
             ))),
         );
 
-        let sort_model = gtk::SortListModel::new(Some(filter_model.clone()), column_view.sorter());
-
-        let selection_model = gtk::MultiSelection::new(Some(sort_model.clone()));
+        let selection_model = gtk::MultiSelection::new(Some(filter_model.clone()));
 
         column_view.set_model(Some(&selection_model));
 
@@ -512,7 +523,7 @@ impl ResProcesses {
             value_type: i32,
             min_chars: MAX_PID_LENGTH,
             sorter: numeric,
-            convert: |v: i32| v.to_string(),
+            convert: |v: i32| if v == 0 { String::new() } else { v.to_string() },
             settings_show: processes_show_id,
             settings_connect: connect_processes_show_id,
         ));
@@ -815,8 +826,13 @@ impl ResProcesses {
                     let imp = this.imp();
                     let bitset = model.selection();
 
-                    imp.information_button.set_sensitive(bitset.size() == 1);
-                    imp.options_button.set_sensitive(bitset.size() == 1);
+                    let single = bitset.size() == 1
+                        && model
+                            .item(bitset.minimum())
+                            .and_then(|o| entry_of(&o))
+                            .is_some_and(|e| !e.is_group());
+                    imp.information_button.set_sensitive(single);
+                    imp.options_button.set_sensitive(single);
                     imp.end_process_button.set_sensitive(bitset.size() > 0);
 
                     if bitset.size() <= 1 {
@@ -833,12 +849,29 @@ impl ResProcesses {
 
         imp.search_bar
             .set_key_capture_widget(self.parent().as_ref());
+        imp.search_bar.connect_search_mode_enabled_notify(clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |bar| {
+                if !bar.is_search_mode() {
+                    this.imp().groups.borrow().end_search();
+                }
+            }
+        ));
 
         imp.search_entry.connect_search_changed(clone!(
             #[strong(rename_to = this)]
             self,
             move |_| {
                 let imp = this.imp();
+                let q = imp.search_entry.text().to_lowercase();
+                if imp.search_bar.is_search_mode() && !q.is_empty() {
+                    imp.groups
+                        .borrow()
+                        .open_matches(|e| this.entry_matches(e, &q));
+                } else {
+                    imp.groups.borrow().end_search();
+                }
                 if let Some(filter) = imp.filter_model.borrow().filter() {
                     filter.changed(FilterChange::Different);
                 }
@@ -867,7 +900,8 @@ impl ResProcesses {
                     .selection_model
                     .borrow()
                     .item(bitset.maximum()) // the info button is only available when only 1 item is selected, so this should be fine
-                    .map(|object| object.downcast::<ProcessEntry>().unwrap());
+                    .and_then(|object| entry_of(&object))
+                    .filter(|e| !e.is_group());
                 if let Some(selection) = selection_option {
                     this.open_options_dialog(&selection);
                 }
@@ -884,7 +918,8 @@ impl ResProcesses {
                     .selection_model
                     .borrow()
                     .item(bitset.maximum()) // the info button is only available when only 1 item is selected, so this should be fine
-                    .map(|object| object.downcast::<ProcessEntry>().unwrap());
+                    .and_then(|object| entry_of(&object))
+                    .filter(|e| !e.is_group());
                 if let Some(selection) = selection_option {
                     this.open_info_dialog(&selection);
                 }
@@ -996,50 +1031,63 @@ impl ResProcesses {
         *imp.open_info_dialog.borrow_mut() = Some((process.pid(), dialog));
     }
 
-    fn search_filter(&self, obj: &Object) -> bool {
-        let imp = self.imp();
-
-        let item = obj.downcast_ref::<ProcessEntry>().unwrap();
-        let item_name = item.name().to_lowercase();
-        let item_commandline = item.commandline().to_lowercase();
-
-        let lowered_search_entry_text = imp.search_entry.text().to_lowercase();
-        let search_strings: Vec<&str> = lowered_search_entry_text.split('|').collect();
-
-        !imp.search_bar.is_search_mode()
-            || search_strings.iter().any(|search_string| {
-                item_name.contains(search_string) || item_commandline.contains(search_string)
-            })
+    fn entry_matches(&self, e: &ProcessEntry, lowered: &str) -> bool {
+        let name = e.name().to_lowercase();
+        let commandline = e.commandline().to_lowercase();
+        lowered
+            .split('|')
+            .any(|q| name.contains(q) || commandline.contains(q))
     }
 
+    /// A process matches by name or command line; a group head shows while one of its members does
+    fn search_filter(&self, obj: &Object) -> bool {
+        let imp = self.imp();
+        if !imp.search_bar.is_search_mode() {
+            return true;
+        }
+        let Some(item) = entry_of(obj) else {
+            return true;
+        };
+        let q = imp.search_entry.text().to_lowercase();
+        if item.is_group() {
+            imp.groups
+                .borrow()
+                .members(&item)
+                .iter()
+                .any(|m| self.entry_matches(m, &q))
+        } else {
+            self.entry_matches(&item, &q)
+        }
+    }
+
+    /// The selected processes; a selected group head stands for all its members, and no entry
+    /// without a real pid ever leaves here
     pub fn get_selected_process_entries(&self) -> Vec<ProcessEntry> {
         let imp = self.imp();
-
-        if let Some((bitset_iter, first)) =
-            BitsetIter::init_first(&imp.selection_model.borrow().selection())
-        {
-            let mut return_vec: Vec<_> = bitset_iter
-                .filter_map(|position| {
-                    imp.selection_model
-                        .borrow()
-                        .item(position)
-                        .map(|object| object.downcast::<ProcessEntry>().unwrap())
-                })
-                .collect();
-
-            if let Some(first_process) = imp
-                .selection_model
-                .borrow()
-                .item(first)
-                .map(|object| object.downcast::<ProcessEntry>().unwrap())
-            {
-                return_vec.insert(0, first_process);
+        let model = imp.selection_model.borrow();
+        let selection = model.selection();
+        let mut out: Vec<ProcessEntry> = Vec::new();
+        let mut seen = HashSet::new();
+        let mut push = |e: ProcessEntry| {
+            if e.pid() > 0 && seen.insert(e.pid()) {
+                out.push(e);
             }
-
-            return_vec
-        } else {
-            Vec::default()
+        };
+        if let Some((iter, first)) = BitsetIter::init_first(&selection) {
+            for position in std::iter::once(first).chain(iter) {
+                let Some(e) = model.item(position).and_then(|o| entry_of(&o)) else {
+                    continue;
+                };
+                if e.is_group() {
+                    for m in imp.groups.borrow().members(&e) {
+                        push(m);
+                    }
+                } else {
+                    push(e);
+                }
+            }
         }
+        out
     }
 
     pub fn refresh_processes_list(&self, apps_context: &AppsContext) {
@@ -1099,7 +1147,9 @@ impl ResProcesses {
 
         // remove recently deceased processes
         store.retain(|object| {
-            !pids_to_remove.contains(&object.clone().downcast::<ProcessEntry>().unwrap().pid())
+            object
+                .downcast_ref::<ProcessEntry>()
+                .is_none_or(|e| !pids_to_remove.contains(&e.pid()))
         });
 
         // add the newly started process to the store
@@ -1112,6 +1162,14 @@ impl ResProcesses {
             .map(ProcessEntry::new)
             .collect();
         store.extend_from_slice(&items);
+        let entries: std::collections::HashMap<i32, ProcessEntry> = store
+            .iter::<ProcessEntry>()
+            .flatten()
+            .map(|e| (e.pid(), e))
+            .collect();
+        imp.groups
+            .borrow_mut()
+            .sync(apps_context, &entries, imp.search_bar.is_search_mode());
         let updated = started.elapsed();
 
         let due = imp
@@ -1246,24 +1304,32 @@ impl ResProcesses {
                 let item = item.downcast_ref::<gtk::ListItem>().unwrap();
 
                 let row = ResProcessNameCell::new();
+                let expander = gtk::TreeExpander::new();
+                expander.set_child(Some(&row));
+                expander.set_indent_for_icon(true);
 
-                item.set_child(Some(&row));
+                item.set_child(Some(&expander));
 
                 item.property_expression("item")
+                    .bind(&expander, "list-row", Widget::NONE);
+
+                let entry = expander.property_expression("item");
+                entry
                     .chain_property::<ProcessEntry>("name")
                     .bind(&row, "name", Widget::NONE);
-
-                item.property_expression("item")
+                entry
                     .chain_property::<ProcessEntry>("icon")
                     .bind(&row, "icon", Widget::NONE);
-
-                item.property_expression("item")
-                    .chain_property::<ProcessEntry>("commandline")
-                    .bind(&row, "tooltip", Widget::NONE);
-
-                item.property_expression("item")
-                    .chain_property::<ProcessEntry>("symbolic")
-                    .bind(&row, "symbolic", Widget::NONE);
+                entry.chain_property::<ProcessEntry>("commandline").bind(
+                    &row,
+                    "tooltip",
+                    Widget::NONE,
+                );
+                entry.chain_property::<ProcessEntry>("symbolic").bind(
+                    &row,
+                    "symbolic",
+                    Widget::NONE,
+                );
 
                 this.add_gestures(item);
             }
@@ -1271,7 +1337,7 @@ impl ResProcesses {
 
         name_col_factory.connect_teardown(move |_factory, item| {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
-            item.set_child(None::<&ResProcessNameCell>);
+            item.set_child(None::<&gtk::TreeExpander>);
         });
 
         let name_col_sorter = StringSorter::builder()

@@ -9,9 +9,14 @@ pub mod battery;
 pub mod cpu;
 pub mod drive;
 pub mod gpu;
+pub mod hx_metric;
 pub mod hx_overview;
+pub mod hx_overview_lists;
 pub mod hx_overview_parts;
 pub mod hx_page;
+pub mod hx_procs;
+pub mod hx_procs_detail;
+pub mod hx_procs_model;
 pub mod hx_render;
 pub mod hx_storage;
 pub mod hx_storage_clean;
@@ -24,8 +29,9 @@ pub mod processes;
 const OVERVIEW_PRIMARY_ORD: u32 = 0;
 const PROBLEMS_PRIMARY_ORD: u32 = 1;
 const ORIGINS_PRIMARY_ORD: u32 = 2;
-const STORAGE_PRIMARY_ORD: u32 = 3;
+const HX_PROCESSES_PRIMARY_ORD: u32 = 3;
 const APPLICATIONS_PRIMARY_ORD: u32 = 4;
+const STORAGE_PRIMARY_ORD: u32 = 5;
 const PROCESSES_PRIMARY_ORD: u32 = 5;
 const CPU_PRIMARY_ORD: u32 = 6;
 const MEMORY_PRIMARY_ORD: u32 = 7;
@@ -118,6 +124,14 @@ macro_rules! add_column {
     (@bind $item:expr, $entry_type:ty, $property:ident, $value_type:ty, $row:expr, $convert:expr) => {
         $item
             .property_expression("item")
+            // a tree list wraps each entry in a row
+            .chain_closure::<$entry_type>(closure!(|_: Option<Object>, o: Option<Object>| {
+                o.and_then(|o| match o.downcast::<gtk::TreeListRow>() {
+                    Ok(row) => row.item(),
+                    Err(o) => Some(o),
+                })
+                .and_downcast::<$entry_type>()
+            }))
             .chain_property::<$entry_type>(stringify!($property))
             .chain_closure::<String>(closure!(|_: Option<Object>, val: $value_type| {
                 ($convert)(val)

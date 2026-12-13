@@ -5,8 +5,16 @@ Fork of nokyan/resources (GPL-3.0-or-later). Rust, GTK 4, libadwaita, built with
 ## Architecture
 - `src/hx/`: GTK-free core (procfs sampling, origin attribution, rules, problems, kill, JSON views). Keep GTK out of it.
 - `src/bin/hx-top.rs`: `hx::cli::try_run` handles `--json ...` before any GTK init; the GUI starts only otherwise.
-- `src/ui/hx_driver.rs`: drives Overview/Problems/Origins; gathers on a `gio::spawn_blocking` thread only while one of them is shown.
+- `src/ui/hx_driver.rs`: drives Overview/Problems/Origins/Processes; gathers on a `gio::spawn_blocking` thread only while one of them is shown.
 - Upstream data comes from the refresh thread in `window.rs` (`gather_refresh_data`); process data only while Apps or Processes is shown, and only the shown list is updated.
+
+## Processes page
+- `src/ui/pages/hx_procs*.rs`: the HX Processes page (tab `processes`), built from the same `Analysis` as Overview and Origins, so group totals match the overview. The upstream table (`processes/`, tab `process-table`) is kept and reachable with `-t process-table` but hidden from the sidebar; its app grouping put Firefox content processes under 系统进程.
+- Search pills in page headers route to the Processes page (`hx_driver::route_search`).
+
+## Folds and the process tree
+- `src/ui/widgets/fold.rs`: sections that fold; the open state is saved per key in `$XDG_CONFIG_HOME/hx-top/folds` only when the user toggles one. For screenshots, pre-write that file in the private config dir to open folds.
+- `src/ui/pages/processes/groups.rs`: the process list is a `TreeListModel` of app head rows; a head is a `ProcessEntry` with `group` set and pid 0. Anything that acts on processes goes through `get_selected_process_entries`, which expands heads to their members and drops pid 0.
 
 ## Storage
 - `src/hx/storage/`: GTK-free scan (`scan.rs`, threads over a shared stack, one filesystem, st_blocks, hardlinks once), tree queries, the cleanup rule table (`rules.rs`, matched in `suggest.rs`) and removal (`clean.rs`: safety checks, XDG trash, log).
@@ -30,4 +38,4 @@ Screenshots: `spectacle -b -n -f -o out.png` inside that session. When copying ~
 Unit tests: `cargo test` (after `meson setup`, which generates `src/config.rs`).
 
 ## Styling
-Colors, radii and type follow the HX design language; see docs/design.md. Change a color in the table in tools/hx-tokens.py and rerun it (it writes data/resources/hx-tokens.css, style-dark.css and src/ui/palette.rs); never hand-edit those three. Component rules live in data/resources/style.css.
+Direction B "Quiet" (issue #11): borderless rounded cards (18 px) on a flat window, a floating sidebar card, pink #ff88ff as the single accent, no emoji, glow or gradients, light and dark. This overrides the earlier rule of stock PreferencesGroup/ActionRow without custom styling: HX pages build their own cards (`hx_overview*.rs`, `hx_metric.rs`, `hx_procs*.rs`, folds styled as cards). See docs/design.md. Change a color in the table in tools/hx-tokens.py and rerun it (it writes data/resources/hx-tokens.css, style-dark.css and src/ui/palette.rs); never hand-edit those three. Component rules live in data/resources/style.css.

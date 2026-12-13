@@ -103,6 +103,10 @@ mod imp {
         symbolic: Cell<bool>,
 
         pub affinity: RefCell<Vec<bool>>,
+
+        /// Set on the head row of an app group in the grouped list; empty for a real process
+        #[property(get, set)]
+        pub(super) group: RefCell<String>,
     }
 
     impl Default for ProcessEntry {
@@ -134,6 +138,7 @@ mod imp {
                 running_since: Cell::new(None),
                 symbolic: Cell::new(false),
                 affinity: Default::default(),
+                group: Default::default(),
             }
         }
     }
@@ -249,7 +254,11 @@ impl ProcessEntry {
             self.set_icon(&process.icon);
         }
         set!(cpu_usage, set_cpu_usage, process.cpu_time_ratio());
-        set!(memory_usage, set_memory_usage, process.data.memory_usage as u64);
+        set!(
+            memory_usage,
+            set_memory_usage,
+            process.data.memory_usage as u64
+        );
         set!(swap_usage, set_swap_usage, process.data.swap_usage as u64);
         set!(
             combined_memory_usage,
@@ -259,7 +268,11 @@ impl ProcessEntry {
                 .memory_usage
                 .saturating_add(process.data.swap_usage) as u64
         );
-        set!(read_speed, set_read_speed, process.read_speed().unwrap_or(-1.0));
+        set!(
+            read_speed,
+            set_read_speed,
+            process.read_speed().unwrap_or(-1.0)
+        );
         set!(
             read_total,
             set_read_total,
@@ -268,7 +281,11 @@ impl ProcessEntry {
                 .read_bytes
                 .map_or(-1, |read_total| read_total as i64)
         );
-        set!(write_speed, set_write_speed, process.write_speed().unwrap_or(-1.0));
+        set!(
+            write_speed,
+            set_write_speed,
+            process.write_speed().unwrap_or(-1.0)
+        );
         set!(
             write_total,
             set_write_total,
@@ -288,6 +305,120 @@ impl ProcessEntry {
         set!(total_cpu_time, set_total_cpu_time, user + system);
         set!(niceness, set_niceness, *process.data.niceness);
         (*imp.affinity.borrow_mut()).clone_from(&process.data.affinity);
+    }
+
+    /// The head row of an app group: no pid, values summed from its members by `update_group`
+    pub fn new_group(key: &str, name: &str, icon: &gtk::gio::Icon) -> Self {
+        glib::Object::builder()
+            .property("name", name)
+            .property("icon", icon)
+            .property("group", key)
+            .build()
+    }
+
+    pub fn is_group(&self) -> bool {
+        !self.imp().group.borrow().is_empty()
+    }
+
+    /// Sums of the members' values; only values that moved are set
+    pub fn update_group(&self, name: &str, members: &[ProcessEntry]) {
+        let imp = self.imp();
+        macro_rules! set {
+            ($get:ident, $set:ident, $value:expr) => {{
+                let value = $value;
+                if imp.$get.get() != value {
+                    self.$set(value);
+                }
+            }};
+        }
+        if self.name().as_str() != name {
+            self.set_name(name);
+        }
+        let sum_f32 = |f: fn(&ProcessEntry) -> f32| members.iter().map(f).sum::<f32>();
+        let sum_u64 = |f: fn(&ProcessEntry) -> u64| members.iter().map(f).sum::<u64>();
+        let sum_f64 = |f: fn(&ProcessEntry) -> f64| members.iter().map(f).sum::<f64>();
+        set!(
+            cpu_usage,
+            set_cpu_usage,
+            sum_f32(|m| m.imp().cpu_usage.get())
+        );
+        set!(
+            memory_usage,
+            set_memory_usage,
+            sum_u64(|m| m.imp().memory_usage.get())
+        );
+        set!(
+            swap_usage,
+            set_swap_usage,
+            sum_u64(|m| m.imp().swap_usage.get())
+        );
+        set!(
+            combined_memory_usage,
+            set_combined_memory_usage,
+            sum_u64(|m| m.imp().combined_memory_usage.get())
+        );
+        // unreadable values are -1 on members; they count as nothing in the sum
+        set!(
+            read_speed,
+            set_read_speed,
+            sum_f64(|m| m.imp().read_speed.get().max(0.0))
+        );
+        set!(
+            write_speed,
+            set_write_speed,
+            sum_f64(|m| m.imp().write_speed.get().max(0.0))
+        );
+        set!(
+            read_total,
+            set_read_total,
+            members
+                .iter()
+                .map(|m| m.imp().read_total.get().max(0))
+                .sum::<i64>()
+        );
+        set!(
+            write_total,
+            set_write_total,
+            members
+                .iter()
+                .map(|m| m.imp().write_total.get().max(0))
+                .sum::<i64>()
+        );
+        set!(
+            gpu_usage,
+            set_gpu_usage,
+            sum_f32(|m| m.imp().gpu_usage.get())
+        );
+        set!(
+            enc_usage,
+            set_enc_usage,
+            sum_f32(|m| m.imp().enc_usage.get())
+        );
+        set!(
+            dec_usage,
+            set_dec_usage,
+            sum_f32(|m| m.imp().dec_usage.get())
+        );
+        set!(
+            gpu_mem_usage,
+            set_gpu_mem_usage,
+            sum_u64(|m| m.imp().gpu_mem_usage.get())
+        );
+        set!(
+            user_cpu_time,
+            set_user_cpu_time,
+            sum_f64(|m| m.imp().user_cpu_time.get())
+        );
+        set!(
+            system_cpu_time,
+            set_system_cpu_time,
+            sum_f64(|m| m.imp().system_cpu_time.get())
+        );
+        set!(
+            total_cpu_time,
+            set_total_cpu_time,
+            sum_f64(|m| m.imp().total_cpu_time.get())
+        );
     }
 
     pub fn affinity(&self) -> Vec<bool> {

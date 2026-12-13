@@ -1,4 +1,5 @@
-//! Storage page: filesystem bars, a scan run only on request with drill-down, and cleanup suggestions
+//! Storage page: system and data disks, a scan run only on request, cleanup suggestions folded by
+//! category, the directory explorer and the largest files
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -15,8 +16,9 @@ use crate::hx::storage::mounts;
 use crate::hx::storage::scan::{NONE, Scan, Tree};
 use crate::hx::storage::suggest::Suggestion;
 
-use super::hx_overview_parts::{card, set_if_changed, size};
+use super::hx_overview_parts::{card, size, used_of};
 use super::hx_storage_parts as parts;
+use crate::ui::widgets::fold::{self, Fold};
 
 const MAX_ROWS: usize = 30;
 const TOP_FILES: usize = 50;
@@ -32,13 +34,14 @@ pub(super) struct State {
     pub(super) row_ids: Vec<u32>,
     pub(super) suggestions: Vec<Suggestion>,
     pub(super) selected: HashSet<String>,
-    pub(super) show_all: bool,
+    /// Categories showing all their suggestions
+    pub(super) show_all: HashSet<crate::hx::storage::rules::Category>,
 }
 
 pub struct StorageView {
     pub root: adw::ToastOverlay,
-    pub(super) fs_box: gtk::Box,
-    pub(super) fs_meta: gtk::Label,
+    pub(super) fs_system: Fold,
+    pub(super) fs_data: Fold,
     pub(super) roots: gtk::DropDown,
     pub(super) root_paths: RefCell<Vec<PathBuf>>,
     pub(super) scan_button: gtk::Button,
@@ -46,10 +49,10 @@ pub struct StorageView {
     pub(super) crumbs: gtk::Box,
     pub(super) list: gtk::ListBox,
     pub(super) explore_card: gtk::Box,
-    pub(super) files_card: gtk::Box,
+    pub(super) files_fold: Fold,
     pub(super) files_list: gtk::ListBox,
-    pub(super) clean_card: gtk::Box,
-    pub(super) clean_list: gtk::ListBox,
+    pub(super) clean_box: gtk::Box,
+    pub(super) clean_folds: gtk::Box,
     pub(super) selected_label: gtk::Label,
     pub(super) clean_button: gtk::Button,
     pub(super) polling: Cell<bool>,
@@ -59,69 +62,66 @@ pub struct StorageView {
     pub(super) state: RefCell<State>,
 }
 
-fn boxed_list() -> gtk::ListBox {
-    let l = gtk::ListBox::new();
-    l.add_css_class("boxed-list");
-    l.set_selection_mode(gtk::SelectionMode::None);
-    l
-}
-
 impl StorageView {
     pub fn new() -> Rc<Self> {
-        let (fs_card, fs_body, fs_meta) = card("磁盘空间");
-        let fs_box = gtk::Box::new(gtk::Orientation::Vertical, 14);
-        fs_body.append(&fs_box);
+        let fs_system = Fold::new("storage/fs-system", "系统", true);
+        let fs_data = Fold::new("storage/fs-data", "数据盘", true);
+        fs_data.root.set_visible(false);
 
-        let (explore_card, explore_body, _) = card("空间都去哪了");
         let controls = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        controls.add_css_class("card");
+        controls.add_css_class("hx-toolbar");
         let roots = gtk::DropDown::from_strings(&[]);
         roots.set_tooltip_text(Some("扫描哪里"));
         let scan_button = gtk::Button::with_label("扫描");
         scan_button.add_css_class("suggested-action");
-        let status = parts::label("只在点「扫描」时统计, 离开这一页就停", &["hx-meta"]);
+        let status = parts::label("未扫描", &["hx-meta"]);
         status.set_hexpand(true);
         status.set_ellipsize(gtk::pango::EllipsizeMode::End);
         controls.append(&roots);
         controls.append(&scan_button);
         controls.append(&status);
+
+        let clean_head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let clean_title = fold::section_label("可清理");
+        clean_title.set_hexpand(true);
+        let selected_label = parts::label("", &["hx-meta"]);
+        let clean_button = gtk::Button::with_label("清理所选…");
+        clean_button.set_sensitive(false);
+        clean_button.set_valign(gtk::Align::Center);
+        clean_head.append(&clean_title);
+        clean_head.append(&selected_label);
+        clean_head.append(&clean_button);
+        let clean_folds = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        let clean_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        clean_box.append(&clean_head);
+        clean_box.append(&clean_folds);
+        clean_box.set_visible(false);
+
+        let (explore_card, explore_body, _) = card("目录");
         let crumbs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        let list = boxed_list();
-        // the scan controls sit under the bars so they stay put when the result cards appear
-        controls.set_margin_top(4);
-        fs_body.append(&controls);
+        let list = fold::list();
         explore_body.append(&crumbs);
         explore_body.append(&list);
         explore_card.set_visible(false);
 
-        let (files_card, files_body, _) = card("最大的文件");
-        let files_list = boxed_list();
-        files_body.append(&files_list);
-        files_card.set_visible(false);
+        let files_fold = Fold::new("storage/files", "最大的文件", false);
+        let files_list = fold::list();
+        files_fold.set_child(&files_list);
+        files_fold.root.set_visible(false);
 
-        let (clean_card, clean_body, clean_meta) = card("可清理");
-        clean_meta.set_text("勾选后再点清理; 不会自动删任何东西");
-        let clean_list = boxed_list();
-        let footer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let selected_label = parts::label("", &["hx-meta"]);
-        selected_label.set_hexpand(true);
-        let clean_button = gtk::Button::with_label("清理所选…");
-        clean_button.set_sensitive(false);
-        footer.append(&selected_label);
-        footer.append(&clean_button);
-        clean_body.append(&clean_list);
-        clean_body.append(&footer);
-        clean_card.set_visible(false);
-
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 16);
-        content.set_margin_top(24);
-        content.set_margin_bottom(24);
-        content.set_margin_start(24);
-        content.set_margin_end(24);
-        for c in [&fs_card, &clean_card, &explore_card, &files_card] {
-            content.append(c);
-        }
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        content.add_css_class("hx-page-content");
+        content.append(&fold::section_label("磁盘"));
+        content.append(&fs_system.root);
+        content.append(&fs_data.root);
+        content.append(&fold::section_label("占用"));
+        content.append(&controls);
+        content.append(&clean_box);
+        content.append(&explore_card);
+        content.append(&files_fold.root);
         let clamp = adw::Clamp::builder()
-            .maximum_size(1320)
+            .maximum_size(1240)
             .tightening_threshold(990)
             .child(&content)
             .build();
@@ -135,8 +135,8 @@ impl StorageView {
 
         let view = Rc::new(StorageView {
             root,
-            fs_box,
-            fs_meta,
+            fs_system,
+            fs_data,
             roots,
             root_paths: RefCell::default(),
             scan_button,
@@ -144,10 +144,10 @@ impl StorageView {
             crumbs,
             list,
             explore_card,
-            files_card,
+            files_fold,
             files_list,
-            clean_card,
-            clean_list,
+            clean_box,
+            clean_folds,
             selected_label,
             clean_button,
             polling: Cell::new(false),
@@ -216,21 +216,26 @@ impl StorageView {
                 .await
                 .unwrap_or_default();
             let Some(v) = weak.upgrade() else { return };
-            while let Some(c) = v.fs_box.first_child() {
-                v.fs_box.remove(&c);
-            }
-            for f in &list {
-                v.fs_box.append(&parts::fs_row(f));
-            }
-            let full = list.iter().filter(|f| f.is_full()).count();
-            set_if_changed(
-                &v.fs_meta,
-                &if full > 0 {
-                    format!("{full} 个快满了")
+            let (system, data): (Vec<_>, Vec<_>) = list.iter().partition(|f| f.is_system());
+            for (fold, part) in [(&v.fs_system, system), (&v.fs_data, data)] {
+                let rows = fold::list();
+                for f in &part {
+                    rows.append(&parts::fs_row(f));
+                }
+                fold.set_child(&rows);
+                fold.set_count(part.len());
+                let (used, total) = part
+                    .iter()
+                    .fold((0, 0), |(u, t), f| (u + f.used, t + f.total));
+                fold.set_total(&used_of(used, total));
+                fold.root.set_visible(!part.is_empty());
+                let full = part.iter().any(|f| f.is_full());
+                if full {
+                    fold.root.add_css_class("hx-alert");
                 } else {
-                    String::new()
-                },
-            );
+                    fold.root.remove_css_class("hx-alert");
+                }
+            }
             if v.state.borrow().scan.is_none() {
                 v.set_roots(&list);
             }
@@ -271,7 +276,7 @@ impl StorageView {
         self.scan_button.set_label("停止");
         self.scan_button.remove_css_class("suggested-action");
         self.roots.set_sensitive(false);
-        self.status.set_text("正在扫描…");
+        self.status.set_text("扫描中…");
         self.explore_card.set_visible(true);
         self.list.remove_all();
         self.state.borrow_mut().row_ids.clear();
@@ -287,9 +292,9 @@ impl StorageView {
         drop(scan);
         self.reset_button();
         self.status.set_text(if left_page {
-            "离开这一页时停止了扫描"
+            "离开时停了扫描"
         } else {
-            "已停止扫描"
+            "已停止"
         });
     }
 
@@ -302,11 +307,10 @@ impl StorageView {
         self.list.remove_all();
         self.files_list.remove_all();
         self.explore_card.set_visible(false);
-        self.files_card.set_visible(false);
+        self.files_fold.root.set_visible(false);
         // SAFETY: malloc_trim only hands free heap pages back to the kernel
         unsafe { libc::malloc_trim(0) };
-        self.status
-            .set_text("离开这一页时释放了扫描结果; 再扫一次只要几秒");
+        self.status.set_text("已释放上次的结果; 再扫一次只要几秒");
     }
 
     fn reset_button(&self) {
@@ -352,7 +356,7 @@ impl StorageView {
 
     fn show_progress(&self, p: crate::hx::storage::scan::Progress) {
         self.status.set_text(&format!(
-            "正在扫描 · 已统计 {} · {} 个文件 · {:.0} 秒",
+            "扫描中 · {} · {} 个文件 · {:.0} 秒",
             size(p.bytes),
             parts::count(p.files),
             p.elapsed_ms as f64 / 1000.0
@@ -384,16 +388,16 @@ impl StorageView {
     fn finished(self: &Rc<Self>, tree: Tree) {
         let s = &tree.stats;
         let mut text = format!(
-            "共 {} · {} 个文件 · 用时 {:.1} 秒",
+            "{} · {} 个文件 · {:.1} 秒",
             size(s.bytes),
             parts::count(s.files),
             s.elapsed_ms as f64 / 1000.0
         );
         if s.errors > 0 {
-            text.push_str(&format!(" · {} 处没有权限读", s.errors));
+            text.push_str(&format!(" · {} 处无权限", s.errors));
         }
         if s.other_fs > 0 {
-            text.push_str(&format!(" · 跳过 {} 个其他盘的挂载点", s.other_fs));
+            text.push_str(&format!(" · 跳过 {} 个挂载点", s.other_fs));
         }
         self.status.set_text(&text);
         self.reset_button();
@@ -405,7 +409,9 @@ impl StorageView {
         }
         self.render_dir();
         let any = parts::fill_files(&self.files_list, &tree, SHOWN_FILES);
-        self.files_card.set_visible(any);
+        self.files_fold
+            .set_count(tree.top_files.len().min(SHOWN_FILES));
+        self.files_fold.root.set_visible(any);
         self.load_suggestions(tree);
     }
 
@@ -465,7 +471,7 @@ impl StorageView {
         let mut ids = Vec::new();
         if node.unreadable {
             self.list
-                .append(&parts::note_row("这个目录没有权限读, 里面的大小没算进来"));
+                .append(&parts::note_row("没有权限读, 大小没算进来"));
             ids.push(NONE);
         }
         let children: Vec<u32> = tree.children(cwd).collect();
@@ -473,7 +479,7 @@ impl StorageView {
             let n = tree.node(*c);
             let path = tree.path(*c);
             let meta = if n.unreadable {
-                "没有权限".to_string()
+                "无权限".to_string()
             } else {
                 format!("{} 个文件", parts::count(n.all_files))
             };
@@ -492,7 +498,7 @@ impl StorageView {
             let path = tree.path(cwd);
             self.list.append(&parts::entry_row(
                 "text-x-generic-symbolic",
-                "直接放在这一层的文件",
+                "这一层的文件",
                 &format!("{} 个", parts::count(node.files)),
                 node.own,
                 node.own as f64 / total,
@@ -507,7 +513,7 @@ impl StorageView {
                 .map(|c| tree.node(*c).total)
                 .sum();
             self.list.append(&parts::note_row(&format!(
-                "还有 {} 个更小的目录, 共 {}",
+                "还有 {} 个更小的目录 · {}",
                 children.len() - MAX_ROWS,
                 size(rest)
             )));

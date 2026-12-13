@@ -4,6 +4,7 @@ pub mod cli;
 pub mod collector;
 pub mod format;
 pub mod kill;
+pub mod machine;
 pub mod names;
 pub mod origin;
 pub mod ports;

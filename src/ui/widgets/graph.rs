@@ -147,10 +147,7 @@ mod imp {
             cr.line_to(w, h);
             cr.line_to(0.0, h);
             cr.close_path();
-            let fill = cairo::LinearGradient::new(0.0, 0.0, 0.0, h);
-            fill.add_color_stop_rgba(0.0, r, g, b, 0.28);
-            fill.add_color_stop_rgba(1.0, r, g, b, 0.02);
-            let _ = cr.set_source(&fill);
+            cr.set_source_rgba(r, g, b, 0.15);
             let _ = cr.fill();
 
             if let Ok(path) = path {

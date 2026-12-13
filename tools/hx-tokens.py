@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HX design tokens for HX-Top: one table, written out as GTK CSS and as Rust constants
 
-Sources: HXLoLi src/css/custom.css (--hx-*), HX-UI src/styles/theme.css (OKLCH), HXLoLi-DeskLyrics src/ui/Theme.qml
+Sources: wxv-ime settings_app/theme.py (neutrals), HXLoLi custom.css (pink), HX-UI theme.css (OKLCH semantic)
 usage: tools/hx-tokens.py            rewrite data/resources/hx-tokens.css, style-dark.css and src/ui/palette.rs
        tools/hx-tokens.py --table    print the token table for docs/design.md
 """
@@ -24,24 +24,27 @@ def oklch(l, c, h):
 
 
 # name: (light, dark, source)
+# direction B "Quiet": borderless rounded cards on a flat window, as macOS System Settings and Raycast;
+# the blog's pink is the one accent
 TOKENS = {
     # surfaces and text
-    "window_bg": ("#f7f6f8", "#121212", "HXLoLi --hx-surface-1 over white / --ifm-background-color dark"),
-    "window_fg": (oklch(0.17, 0.005, 270), "#ececef", "HX-UI --foreground / DeskLyrics Theme.text"),
-    "card_bg": ("#ffffff", "#1b191e", "HXLoLi --hx-surface-0 (dark: + --hx-surface-1)"),
-    "sidebar_bg": (oklch(0.985, 0.001, 270), "#17151a", "HX-UI --sidebar / HXLoLi --hx-surface-0 dark"),
-    "border": ("rgba(20, 10, 30, 0.10)", "rgba(255, 255, 255, 0.09)", "HXLoLi --hx-border"),
-    "border_strong": ("rgba(20, 10, 30, 0.18)", "rgba(255, 255, 255, 0.18)", "HXLoLi --hx-border-strong"),
-    "surface_1": ("rgba(20, 10, 30, 0.035)", "rgba(255, 255, 255, 0.035)", "HXLoLi --hx-surface-1"),
-    "surface_2": ("rgba(20, 10, 30, 0.07)", "rgba(255, 255, 255, 0.07)", "HXLoLi --hx-surface-2"),
-    "text_dim": ("rgba(20, 10, 30, 0.62)", "rgba(255, 255, 255, 0.64)", "HXLoLi --hx-text-dim"),
-    "text_faint": ("rgba(20, 10, 30, 0.42)", "rgba(255, 255, 255, 0.42)", "HXLoLi --hx-text-faint"),
-    "shadow": ("rgba(40, 0, 50, 0.08)", "rgba(0, 0, 0, 0.35)", "HXLoLi --hx-shadow-sm"),
+    "window_bg": ("#f2f2f5", "#121214", "B mockup --bg: the window behind the cards"),
+    "window_fg": ("#1c1c1f", "#f4f4f6", "B mockup --t1: primary text"),
+    "card_bg": ("#ffffff", "#1b1b1e", "B mockup --card: sidebar, cards, search pill"),
+    "sidebar_bg": ("#ffffff", "#1b1b1e", "B mockup --card: the floating sidebar card"),
+    "sidebar_hover": ("#f0f0f3", "#232327", "B mockup --card2: nav hover"),
+    "border": ("rgba(0, 0, 0, 0.07)", "rgba(255, 255, 255, 0.06)", "B mockup --line: row separators only"),
+    "border_strong": ("#dcdce1", "#34343a", "focus rings and checks"),
+    "surface_1": ("#f0f0f3", "#232327", "B mockup --card2: secondary buttons, tiles, selected rows"),
+    "surface_2": ("#e6e6ea", "#2c2c31", "bar and meter tracks"),
+    "text_dim": ("#5f5f68", "#a9a9b2", "B mockup --t2: secondary text"),
+    "text_faint": ("#83838c", "#74747e", "B mockup --t3: meta text, light deepened to 3.9:1 on white"),
+    "shadow": ("rgba(0, 0, 0, 0.04)", "rgba(0, 0, 0, 0)", "no shadows in dark; a hint in light"),
     # accent: the blog's pink; text-colored accent darker in light so it reads on white
-    "accent_bg": ("#ff88ff", "#ff88ff", "HXLoLi --ifm-color-primary"),
-    "accent_fg": ("#1a121c", "#1a121c", "HXLoLi .primary button text"),
+    "accent_bg": ("#ff88ff", "#ff88ff", "HXLoLi --ifm-color-primary: selected nav, primary buttons"),
+    "accent_fg": ("#210b21", "#210b21", "B mockup --on-accent: text on the pink fill"),
     "accent": (oklch(0.56, 0.24, 328), "#ff88ff", "--ifm-color-primary, light deepened in OKLCH for 4.5:1 on white"),
-    "accent_soft": ("rgba(255, 136, 255, 0.14)", "rgba(255, 136, 255, 0.16)", "HXLoLi --hx-accent-soft"),
+    "accent_soft": ("#fbe6fb", "rgba(255, 136, 255, 0.14)", "B mockup .badge: tinted pink behind pink text"),
     # semantic; light L lowered to about 0.56 so 12px text keeps 4.3:1 on the light window
     "destructive": (oklch(0.56, 0.22, 27), oklch(0.68, 0.20, 25), "HX-UI --destructive"),
     "warning": (oklch(0.56, 0.15, 70), oklch(0.80, 0.15, 75), "HX-UI --warning"),
@@ -93,3 +96,8 @@ else:
     (ROOT / "data/resources/hx-tokens.css").write_text(css(0))
     (ROOT / "data/resources/style-dark.css").write_text(css(1))
     (ROOT / "src/ui/palette.rs").write_text(rust())
+    # keep the generated Rust in rustfmt's shape when rustfmt is installed
+    import shutil
+    import subprocess
+    if shutil.which("rustfmt"):
+        subprocess.run(["rustfmt", "--edition", "2024", str(ROOT / "src/ui/palette.rs")], check=False)

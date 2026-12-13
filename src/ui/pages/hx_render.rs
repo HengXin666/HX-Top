@@ -1,5 +1,5 @@
-//! Rows of the Problems and Origins pages; rows are rebuilt only when the set of items changes,
-//! otherwise their text is updated in place
+//! Rows of the Problems and Origins pages, in folds by severity and by kind of source; rows are
+//! rebuilt only when the set of items changes, otherwise their text is updated in place
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -10,8 +10,9 @@ use gtk::glib::markup_escape_text;
 use crate::hx::Analysis;
 use crate::hx::format::{bytes, duration};
 use crate::hx::kill::Target;
-use crate::hx::origin::Group;
+use crate::hx::origin::{Group, SourceKind};
 use crate::hx::problems::{Problem, ProblemKind};
+use crate::ui::widgets::fold::{self, Fold};
 
 use super::hx_page::{HxPageKind, ResHxPage};
 
@@ -23,30 +24,49 @@ pub struct HxData {
 const MAX_GROUPS: usize = 60;
 const MAX_MEMBERS: usize = 40;
 const MIN_GROUP_BYTES: u64 = 16 << 20;
-const KINDS: [ProblemKind; 4] = [
-    ProblemKind::IdleHeavy,
-    ProblemKind::Duplicate,
-    ProblemKind::SustainedCpu,
-    ProblemKind::Crashes,
+
+/// Severity folds of the Problems page: key, title, kinds in it, open by default
+const SEVERITIES: [(&str, &str, &[ProblemKind], bool); 3] = [
+    ("high", "严重", &[ProblemKind::Crashes], true),
+    (
+        "mid",
+        "一般",
+        &[ProblemKind::SustainedCpu, ProblemKind::IdleHeavy],
+        true,
+    ),
+    ("low", "轻微", &[ProblemKind::Duplicate], false),
+];
+
+/// Origin folds, in this order; open by default for what the user started
+const SOURCE_KINDS: [(SourceKind, bool); 8] = [
+    (SourceKind::App, true),
+    (SourceKind::Agent, true),
+    (SourceKind::Ide, true),
+    (SourceKind::Terminal, true),
+    (SourceKind::Container, false),
+    (SourceKind::Unit, false),
+    (SourceKind::Orphan, false),
+    (SourceKind::Unknown, false),
 ];
 
 fn esc(s: &str) -> String {
     markup_escape_text(s).to_string()
 }
 
-fn mem(rss: u64, swap: u64) -> String {
-    if swap > 0 {
-        format!("内存 {} + 交换 {}", bytes(rss), bytes(swap))
-    } else {
-        format!("内存 {}", bytes(rss))
-    }
-}
-
+/// The first three ports and how many more
 fn ports_text(ports: &[u16]) -> Option<String> {
     (!ports.is_empty()).then(|| {
-        let list: Vec<String> = ports.iter().map(u16::to_string).collect();
-        format!("端口 {}", list.join(", "))
+        let list: Vec<String> = ports.iter().take(3).map(u16::to_string).collect();
+        match ports.len() {
+            0..=3 => format!("端口 {}", list.join(", ")),
+            n => format!("端口 {} 等 {n} 个", list.join(", ")),
+        }
     })
+}
+
+/// "容器 9cfef700cc43 (pid 2100)" -> "容器 9cfef700cc43"; the pid is in the member rows
+fn without_pid(s: &str) -> &str {
+    s.find(" (pid ").map_or(s, |i| &s[..i])
 }
 
 fn end_button(label: &str) -> gtk::Button {
@@ -56,19 +76,16 @@ fn end_button(label: &str) -> gtk::Button {
     b
 }
 
-fn kind_hint(kind: ProblemKind) -> &'static str {
-    match kind {
-        ProblemKind::IdleHeavy => {
-            "几乎不用 CPU, 但内存加交换超过 256 MB, 且已运行 10 分钟以上; 桌面应用自己的进程不算"
-        }
-        ProblemKind::Duplicate => "同一个目录或仓库里命令行完全一样的进程",
-        ProblemKind::SustainedCpu => "几分钟内平均占用超过大半个核心",
-        ProblemKind::Crashes => "来自 coredumpctl, 只在打开这一页时读取",
-    }
+fn value_label(text: &str) -> gtk::Label {
+    let l = gtk::Label::new(Some(text));
+    l.set_xalign(1.0);
+    l.set_valign(gtk::Align::Center);
+    l.add_css_class("hx-row-value");
+    l
 }
 
-/// Severity class (colors in style.css) and chip text per kind: crashes high, CPU and memory mid, duplicates low
-fn severity(kind: ProblemKind) -> (&'static str, &'static str) {
+/// Chip text and its severity class (colors in style.css)
+fn chip(kind: ProblemKind) -> (&'static str, &'static str) {
     match kind {
         ProblemKind::Crashes => ("hx-sev-high", "崩溃"),
         ProblemKind::SustainedCpu => ("hx-sev-mid", "吃 CPU"),
@@ -87,19 +104,28 @@ pub fn render(page: &ResHxPage, data: Rc<HxData>) {
         }
         HxPageKind::Problems => render_problems(page, &data),
         HxPageKind::Origins => render_origins(page, &data),
+        HxPageKind::Processes => {
+            if let Some(p) = page.procs() {
+                p.apply(page, &data);
+            }
+        }
         HxPageKind::Storage => {}
     }
 }
 
 /// Setting an unchanged label still costs a relayout, so compare first
-fn set_text(row: &adw::PreferencesRow, title: &str, subtitle: &str) {
+fn set_label(l: &gtk::Label, text: &str) {
+    if l.text().as_str() != text {
+        l.set_text(text);
+    }
+}
+
+fn set_row(row: &adw::ActionRow, title: &str, subtitle: &str) {
     if row.title().as_str() != title {
         row.set_title(title);
     }
-    if let Some(r) = row.downcast_ref::<adw::ActionRow>() {
-        if r.subtitle().is_none_or(|s| s.as_str() != subtitle) {
-            r.set_subtitle(subtitle);
-        }
+    if row.subtitle().is_none_or(|s| s.as_str() != subtitle) {
+        row.set_subtitle(subtitle);
     }
 }
 
@@ -107,85 +133,112 @@ fn problem_key(p: &Problem) -> String {
     format!("{:?}|{}|{:?}", p.kind, p.workspace, p.end_pids)
 }
 
-fn problem_text(p: &Problem) -> (String, String) {
-    let mut place = format!("来源: {}", p.source);
-    if p.workspace != "-" {
-        place.push_str(&format!(" · 在 {}", p.workspace));
+/// Title: the program (with the copy count for duplicates); value: what makes it a problem;
+/// subtitle: where it runs and for how long, then what to do
+pub(crate) fn problem_text(p: &Problem) -> (String, String, String) {
+    let title = match p.kind {
+        ProblemKind::Duplicate => format!("{} × {}", p.name, p.count),
+        _ => p.name.clone(),
+    };
+    let value = match p.kind {
+        ProblemKind::SustainedCpu => format!("{:.0}%", p.cpu_percent),
+        ProblemKind::Crashes => format!("{} 次", p.count),
+        _ => bytes(p.rss_bytes + p.swap_bytes),
+    };
+    let mut place: Vec<String> = Vec::new();
+    match p.kind {
+        ProblemKind::Crashes => place.push(format!("{} · 最近 24 小时", p.workspace)),
+        _ => {
+            place.push(without_pid(&p.source).to_string());
+            if p.workspace != "-" {
+                place.push(p.workspace.clone());
+            }
+            place.push(format!("已运行 {}", duration(p.runtime_secs)));
+        }
     }
-    let mut lines = vec![place];
-    if p.kind != ProblemKind::Crashes {
-        lines.push(format!(
-            "{} · CPU {:.0}% · 已运行 {}",
-            mem(p.rss_bytes, p.swap_bytes),
-            p.cpu_percent,
-            duration(p.runtime_secs)
-        ));
-    }
-    lines.push(format!("建议: {}", p.recommendation));
-    (esc(&p.summary), esc(&lines.join("\n")))
-}
-
-fn ordered(problems: &[Problem]) -> Vec<&Problem> {
-    KINDS
-        .iter()
-        .flat_map(|k| problems.iter().filter(move |p| p.kind == *k))
-        .collect()
+    let subtitle = format!("{}\n{}", place.join(" · "), p.recommendation);
+    (esc(&title), esc(&subtitle), value)
 }
 
 fn render_problems(page: &ResHxPage, data: &HxData) {
-    let items = ordered(&data.problems);
+    let items = &data.problems;
     page.set_usage_text(&match items.len() {
         0 => "没有问题".to_string(),
         n => format!("{n} 项"),
     });
-    let layout: String = items.iter().map(|p| problem_key(p) + "\n").collect();
+    let layout: String = SEVERITIES
+        .iter()
+        .flat_map(|(_, _, kinds, _)| items.iter().filter(|p| kinds.contains(&p.kind)))
+        .map(|p| problem_key(p) + "\n")
+        .collect();
 
     if !page.needs_rebuild(&layout) {
-        for p in &items {
-            if let Some(row) = page.row(&problem_key(p)) {
-                let (title, subtitle) = problem_text(p);
-                set_text(row.downcast_ref().unwrap(), &title, &subtitle);
+        for p in items {
+            let key = problem_key(p);
+            let (title, subtitle, value) = problem_text(p);
+            if let Some(row) = page.row(&key).and_downcast::<adw::ActionRow>() {
+                set_row(&row, &title, &subtitle);
+            }
+            if let Some(v) = page.row(&format!("{key}#v")).and_downcast::<gtk::Label>() {
+                set_label(&v, &value);
             }
         }
         return;
     }
 
-    let mut groups = Vec::new();
+    let mut sections: Vec<gtk::Widget> = Vec::new();
     let mut rows: HashMap<String, gtk::Widget> = HashMap::new();
-    for kind in KINDS {
-        let of_kind: Vec<&&Problem> = items.iter().filter(|p| p.kind == kind).collect();
-        if of_kind.is_empty() {
+    for (key, title, kinds, open) in SEVERITIES {
+        let of_sev: Vec<&Problem> = items.iter().filter(|p| kinds.contains(&p.kind)).collect();
+        if of_sev.is_empty() {
             continue;
         }
-        let group = adw::PreferencesGroup::builder()
-            .title(kind.title())
-            .description(kind_hint(kind))
-            .build();
-        for p in of_kind {
-            let row = problem_row(page, &data.analysis, p);
-            group.add(&row);
-            rows.insert(problem_key(p), row.upcast());
+        let f = Fold::new(&format!("problems/{key}"), title, open);
+        f.root.add_css_class(match key {
+            "high" => "hx-sev-high",
+            "mid" => "hx-sev-mid",
+            _ => "hx-sev-low",
+        });
+        f.set_count(of_sev.len());
+        let mem: u64 = of_sev.iter().map(|p| p.rss_bytes + p.swap_bytes).sum();
+        f.set_total(&if mem > 0 { bytes(mem) } else { String::new() });
+        let list = fold::list();
+        for p in of_sev {
+            let (row, value) = problem_row(page, &data.analysis, p);
+            list.append(&row);
+            let k = problem_key(p);
+            rows.insert(format!("{k}#v"), value.upcast());
+            rows.insert(k, row.upcast());
         }
-        groups.push(group);
+        f.set_child(&list);
+        sections.push(f.root.upcast());
     }
-    page.replace_groups(layout, groups, rows);
+    page.replace_groups(layout, sections, rows);
 }
 
-pub(crate) fn problem_row(page: &ResHxPage, a: &Analysis, p: &Problem) -> adw::ActionRow {
-    let (title, subtitle) = problem_text(p);
+/// A problem row and its value label (updated in place)
+pub(crate) fn problem_row(
+    page: &ResHxPage,
+    a: &Analysis,
+    p: &Problem,
+) -> (adw::ActionRow, gtk::Label) {
+    let (title, subtitle, value) = problem_text(p);
     let row = adw::ActionRow::builder()
         .title(title)
         .subtitle(subtitle)
-        .title_lines(2)
         .build();
-    row.set_subtitle_lines(0);
-    let (class, text) = severity(p.kind);
+    row.set_title_lines(1);
+    row.set_subtitle_lines(2);
+    row.set_tooltip_text(Some(&p.summary));
+    let (class, text) = chip(p.kind);
     row.add_css_class(class);
-    let chip = gtk::Label::new(Some(text));
-    chip.add_css_class("hx-chip");
-    chip.set_width_chars(7);
-    chip.set_valign(gtk::Align::Center);
-    row.add_prefix(&chip);
+    let c = gtk::Label::new(Some(text));
+    c.add_css_class("hx-chip");
+    c.set_width_chars(6);
+    c.set_valign(gtk::Align::Center);
+    row.add_prefix(&c);
+    let v = value_label(&value);
+    row.add_suffix(&v);
 
     if !p.end_pids.is_empty() {
         let label = match p.end_pids.len() {
@@ -204,11 +257,11 @@ pub(crate) fn problem_row(page: &ResHxPage, a: &Analysis, p: &Problem) -> adw::A
             .collect();
         let pids: Vec<String> = p.end_pids.iter().map(i32::to_string).collect();
         let body = format!(
-            "{}\n\n将先发送 SIGTERM, 5 秒后仍未退出的发送 SIGKILL; pid: {}",
+            "{}\n\n先发 SIGTERM, 5 秒后还在的发 SIGKILL; pid {}",
             p.recommendation,
             pids.join(", ")
         );
-        let heading = format!("结束「{}」?", p.summary);
+        let heading = format!("结束 {}?", p.name);
         let page = page.downgrade();
         button.connect_clicked(move |_| {
             if let Some(page) = page.upgrade() {
@@ -217,7 +270,7 @@ pub(crate) fn problem_row(page: &ResHxPage, a: &Analysis, p: &Problem) -> adw::A
         });
         row.add_suffix(&button);
     }
-    row
+    (row, v)
 }
 
 fn shown_groups(a: &Analysis) -> Vec<&Group> {
@@ -228,14 +281,20 @@ fn shown_groups(a: &Analysis) -> Vec<&Group> {
         .collect()
 }
 
-fn group_subtitle(a: &Analysis, g: &Group) -> String {
+fn origin_title(g: &Group) -> String {
     let workspace = g.workspace.display();
-    let mut sub: Vec<String> = (workspace != "-")
-        .then_some(workspace)
-        .into_iter()
-        .collect();
-    sub.push(format!("{} 个进程", g.pids.len()));
-    sub.push(mem(g.rss_bytes, g.swap_bytes));
+    if workspace == "-" {
+        g.source.name.clone()
+    } else {
+        format!("{} · {workspace}", g.source.name)
+    }
+}
+
+fn group_subtitle(a: &Analysis, g: &Group) -> String {
+    let mut sub = vec![format!("{} 个进程", g.pids.len())];
+    if g.cpu_percent >= 1.0 {
+        sub.push(format!("CPU {:.0}%", g.cpu_percent));
+    }
     sub.extend(ports_text(&a.group_ports(g)));
     esc(&sub.join(" · "))
 }
@@ -244,51 +303,98 @@ fn render_origins(page: &ResHxPage, data: &HxData) {
     let a = &data.analysis;
     let shown = shown_groups(a);
     page.set_usage_text(&format!("{} 组", shown.len()));
-    let layout: String = shown
+    let layout: String = SOURCE_KINDS
         .iter()
+        .flat_map(|(k, _)| shown.iter().filter(move |g| g.source.kind == *k))
         .map(|g| format!("{}|{}\n", g.id, a.group_targets(g).len()))
         .collect();
 
     if !page.needs_rebuild(&layout) {
         for g in &shown {
-            let Some(row) = page.row(&g.id).and_downcast::<adw::ExpanderRow>() else {
-                continue;
-            };
-            let subtitle = group_subtitle(a, g);
-            if row.subtitle().as_str() != subtitle {
-                row.set_subtitle(&subtitle);
+            if let Some(row) = page.row(&g.id).and_downcast::<adw::ExpanderRow>() {
+                let subtitle = group_subtitle(a, g);
+                if row.subtitle().as_str() != subtitle {
+                    row.set_subtitle(&subtitle);
+                }
+                if row.is_expanded() {
+                    fill_members(page, &row, &g.id);
+                }
             }
-            if row.is_expanded() {
-                fill_members(page, &row, &g.id);
+            if let Some(v) = page
+                .row(&format!("{}#v", g.id))
+                .and_downcast::<gtk::Label>()
+            {
+                set_label(&v, &bytes(g.rss_bytes + g.swap_bytes));
             }
         }
         return;
     }
 
-    let group = adw::PreferencesGroup::builder()
-        .title("按来源合计")
-        .description("每组是同一个 Agent, 编辑器, 终端, 应用或系统服务在同一个仓库或工作树里启动的进程, 按内存加交换从大到小排")
-        .build();
+    let mut sections: Vec<gtk::Widget> = Vec::new();
     let mut rows: HashMap<String, gtk::Widget> = HashMap::new();
-    for g in &shown {
-        let row = origin_row(page, a, g);
-        group.add(&row);
-        rows.insert(g.id.clone(), row.upcast());
+    for (kind, open) in SOURCE_KINDS {
+        let of_kind: Vec<&&Group> = shown.iter().filter(|g| g.source.kind == kind).collect();
+        if of_kind.is_empty() {
+            continue;
+        }
+        let f = Fold::new(&format!("origins/{kind:?}"), kind.label(), open);
+        f.set_count(of_kind.len());
+        f.set_total(&bytes(
+            of_kind.iter().map(|g| g.rss_bytes + g.swap_bytes).sum(),
+        ));
+        let list = fold::list();
+        for g in of_kind {
+            let (row, value) = origin_row(page, a, g);
+            list.append(&row);
+            rows.insert(format!("{}#v", g.id), value.upcast());
+            rows.insert(g.id.clone(), row.upcast());
+        }
+        f.set_child(&list);
+        sections.push(f.root.upcast());
     }
-    let groups = if rows.is_empty() {
-        Vec::new()
-    } else {
-        vec![group]
-    };
-    page.replace_groups(layout, groups, rows);
+    page.replace_groups(layout, sections, rows);
 }
 
-fn origin_row(page: &ResHxPage, a: &Analysis, g: &Group) -> adw::ExpanderRow {
+/// The app's own icon when the theme has one by its name, else one for its kind of source
+fn source_icon(g: &Group) -> gtk::Image {
+    let name = g.source.name.to_lowercase();
+    let theme = gtk::gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
+    let own = (g.source.kind == SourceKind::App || g.source.kind == SourceKind::Ide)
+        && theme.as_ref().is_some_and(|t| t.has_icon(&name));
+    // symbolic names first that Breeze has, so it never falls back to a full-color dark-theme icon
+    let names: &[&str] = if own {
+        &[name.as_str()]
+    } else {
+        match g.source.kind {
+            SourceKind::Agent => &["system-run-symbolic"],
+            SourceKind::Ide => &["document-edit-symbolic"],
+            SourceKind::Terminal => &["utilities-terminal-symbolic"],
+            SourceKind::App => &["view-app-grid-symbolic"],
+            SourceKind::Container => &["package-symbolic", "package-x-generic-symbolic"],
+            SourceKind::Unit => &["emblem-system-symbolic"],
+            SourceKind::Orphan | SourceKind::Unknown => {
+                &["question-symbolic", "dialog-question-symbolic"]
+            }
+        }
+    };
+    let img = gtk::Image::from_gicon(&gtk::gio::ThemedIcon::from_names(names));
+    img.set_pixel_size(if own { 24 } else { 16 });
+    img.set_size_request(24, 24);
+    if !own {
+        img.add_css_class("hx-dim");
+    }
+    img
+}
+
+fn origin_row(page: &ResHxPage, a: &Analysis, g: &Group) -> (adw::ExpanderRow, gtk::Label) {
     let row = adw::ExpanderRow::builder()
-        .title(esc(&g.source.display()))
+        .title(esc(&origin_title(g)))
         .subtitle(group_subtitle(a, g))
         .build();
-    row.set_subtitle_lines(2);
+    row.add_prefix(&source_icon(g));
+    row.set_title_lines(1);
+    row.set_subtitle_lines(1);
+    let v = value_label(&bytes(g.rss_bytes + g.swap_bytes));
 
     if page.is_expanded(&g.id) {
         row.set_expanded(true);
@@ -310,7 +416,8 @@ fn origin_row(page: &ResHxPage, a: &Analysis, g: &Group) -> adw::ExpanderRow {
 
     let endable = a.group_targets(g);
     if !endable.is_empty() {
-        let button = end_button("结束整组");
+        let button = end_button("结束");
+        button.set_tooltip_text(Some("结束这一组的进程"));
         let protected = g.pids.len() - endable.len();
         let names: Vec<String> = endable
             .iter()
@@ -318,18 +425,18 @@ fn origin_row(page: &ResHxPage, a: &Analysis, g: &Group) -> adw::ExpanderRow {
             .map(|t| format!("{} ({})", a.snap.procs[&t.pid].info.exe_name(), t.pid))
             .collect();
         let mut body = format!(
-            "将结束 {} 个进程: {}{}",
+            "{} 个进程: {}{}",
             endable.len(),
             names.join(", "),
             if endable.len() > 12 { " …" } else { "" }
         );
         if protected > 0 {
             body.push_str(&format!(
-                "\n\n另有 {protected} 个是来源本身, 桌面组件或其他用户的进程, 不会动"
+                "\n\n另有 {protected} 个是来源本身, 桌面组件或别的用户的, 不动"
             ));
         }
-        body.push_str("\n\n先发送 SIGTERM, 5 秒后仍未退出的发送 SIGKILL");
-        let heading = format!("结束 {} 的整组进程?", g.source.display());
+        body.push_str("\n\n先发 SIGTERM, 5 秒后还在的发 SIGKILL");
+        let heading = format!("结束 {} 这一组?", origin_title(g));
         let weak = page.downgrade();
         button.connect_clicked(move |_| {
             if let Some(page) = weak.upgrade() {
@@ -338,7 +445,9 @@ fn origin_row(page: &ResHxPage, a: &Analysis, g: &Group) -> adw::ExpanderRow {
         });
         row.add_suffix(&button);
     }
-    row
+    // an expander row stacks suffixes from its arrow outwards: added last, shown first
+    row.add_suffix(&v);
+    (row, v)
 }
 
 /// Member rows of an expanded group, from the latest data; collapsed groups hold none
@@ -375,15 +484,17 @@ fn member_row(a: &Analysis, pid: i32) -> adw::ActionRow {
     let p = &a.snap.procs[&pid];
     let rule = a.attrs[&pid].rule;
     let title = match rule {
-        Some(r) => format!("{} · {} · {}", p.info.exe_name(), r.title, r.safety.label()),
+        Some(r) => format!("{} · {}", p.info.exe_name(), r.title),
         None => p.info.exe_name().to_string(),
     };
     let mut parts = vec![
         format!("pid {pid}"),
-        mem(p.info.rss_bytes, p.info.swap_bytes),
         format!("CPU {:.0}%", p.cpu_now.unwrap_or(p.cpu_lifetime) * 100.0),
         format!("已运行 {}", duration(p.age_secs)),
     ];
+    if let Some(r) = rule {
+        parts.push(r.safety.label().to_string());
+    }
     parts.extend(ports_text(
         a.ports.get(&pid).map(Vec::as_slice).unwrap_or(&[]),
     ));
@@ -391,15 +502,16 @@ fn member_row(a: &Analysis, pid: i32) -> adw::ActionRow {
     if cmd.chars().count() > 160 {
         cmd = cmd.chars().take(160).collect::<String>() + "…";
     }
-    let mut lines = vec![parts.join(" · "), cmd];
-    if let Some(r) = rule {
-        lines.push(r.what.to_string());
-    }
     let row = adw::ActionRow::builder()
         .title(esc(&title))
-        .subtitle(esc(&lines.join("\n")))
+        .subtitle(esc(&format!("{}\n{cmd}", parts.join(" · "))))
         .build();
-    row.set_subtitle_lines(3);
-    row.set_tooltip_text(Some(&crate::hx::cli::explain_summary(a, pid)));
+    row.set_subtitle_lines(2);
+    row.add_suffix(&value_label(&bytes(p.info.rss_bytes + p.info.swap_bytes)));
+    let mut tip = crate::hx::cli::explain_summary(a, pid);
+    if let Some(r) = rule {
+        tip = format!("{}\n\n{tip}", r.what);
+    }
+    row.set_tooltip_text(Some(&tip));
     row
 }

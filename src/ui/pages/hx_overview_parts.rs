@@ -1,20 +1,9 @@
-//! Building blocks of the overview page: cards, the stat strip, cairo drawings and value formats
+//! Building blocks of the overview page: cards, cairo drawings and value formats
 
 use adw::prelude::*;
 
 use crate::hx::format::bytes;
-use crate::hx::shares::TOP_GROUPS;
 use crate::ui::palette::{Rgb, Series};
-
-const _: () = assert!(Series::ALL.len() >= TOP_GROUPS);
-
-/// Series color of the i-th memory group as cairo floats; past the top groups, None (drawn in the text color)
-pub fn group_rgb(i: usize) -> Option<(f64, f64, f64)> {
-    Series::ALL
-        .get(i)
-        .filter(|_| i < TOP_GROUPS)
-        .map(|s| unit(s.rgb(adw::StyleManager::default().is_dark())))
-}
 
 pub fn unit((r, g, b): Rgb) -> (f64, f64, f64) {
     (
@@ -29,7 +18,7 @@ fn set_fg(cr: &gtk::cairo::Context, fg: &gtk::gdk::RGBA, alpha: f64) {
 }
 
 /// Rounded rectangle path
-fn rounded(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+pub fn rounded(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     let r = r.min(w / 2.0).min(h / 2.0);
     let q = std::f64::consts::FRAC_PI_2;
     cr.new_sub_path();
@@ -40,146 +29,97 @@ fn rounded(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     cr.close_path();
 }
 
-/// HX-UI HeatCalendar: an idle core is a muted cell, a busy one mixes the accent from 25 % to 100 %;
-/// cell edges sit on whole pixels so every cell and gap looks the same width
-pub fn draw_heat(area: &gtk::DrawingArea, cr: &gtk::cairo::Context, w: i32, h: i32, v: &[f64]) {
-    if v.is_empty() {
-        return;
-    }
-    let (r, g, b) = unit(Series::Pink.rgb(adw::StyleManager::default().is_dark()));
+fn pink() -> (f64, f64, f64) {
+    unit(Series::Pink.rgb(adw::StyleManager::default().is_dark()))
+}
+
+/// History as thin bars, newest at the right; a bar's opacity grows with its value. Pink for the
+/// processor, the text color for the GPU; an empty slot is a 2 px dot so the strip reads as a scale
+pub fn draw_bars(
+    area: &gtk::DrawingArea,
+    cr: &gtk::cairo::Context,
+    w: i32,
+    h: i32,
+    values: &[f64],
+    slots: usize,
+    accent: bool,
+) {
+    let (w, h) = (f64::from(w), f64::from(h));
+    let gap = 2.0;
+    let step = (w + gap) / slots.max(1) as f64;
+    let bar = (step - gap).max(1.0);
     let fg = area.color();
-    let gap = 3.0;
-    let n = v.len() as f64;
-    let step = (f64::from(w) + gap) / n;
-    for (i, u) in v.iter().enumerate() {
-        let u = u.clamp(0.0, 1.0);
-        if u < 0.02 {
-            set_fg(cr, &fg, 0.07);
+    let (r, g, b) = pink();
+    let skip = slots.saturating_sub(values.len());
+    for (i, v) in values.iter().rev().take(slots).rev().enumerate() {
+        let v = v.clamp(0.0, 1.0);
+        let x = ((skip + i) as f64 * step).round();
+        let bh = (v * h).max(2.0);
+        let alpha = if accent {
+            0.35 + 0.65 * v
         } else {
-            cr.set_source_rgba(r, g, b, 0.25 + 0.75 * u);
+            0.3 + 0.6 * v
+        };
+        if accent {
+            cr.set_source_rgba(r, g, b, alpha);
+        } else {
+            set_fg(cr, &fg, alpha * 0.85);
         }
-        let x0 = (i as f64 * step).round();
-        let x1 = ((i + 1) as f64 * step).round() - gap;
-        rounded(cr, x0, 0.0, (x1 - x0).max(1.0), f64::from(h), 3.0);
+        rounded(cr, x, h - bh, bar, bh, 1.0);
         let _ = cr.fill();
     }
 }
 
-/// A pill track; each group a segment, split by a 2 px gap
-pub fn draw_bar(area: &gtk::DrawingArea, cr: &gtk::cairo::Context, w: i32, h: i32, values: &[f64]) {
+/// A flat 8 px meter: the used part in pink or in the text color on a faint track
+pub fn draw_meter(
+    area: &gtk::DrawingArea,
+    cr: &gtk::cairo::Context,
+    w: i32,
+    h: i32,
+    frac: f64,
+    accent: bool,
+) {
     let (w, h) = (f64::from(w), f64::from(h));
     let fg = area.color();
-    rounded(cr, 0.0, 0.0, w, h, h / 2.0);
+    rounded(cr, 0.0, 0.0, w, h, 4.0);
     cr.clip();
-    set_fg(cr, &fg, 0.07);
+    set_fg(cr, &fg, 0.08);
     let _ = cr.paint();
-    let mut x = 0.0;
-    for (i, frac) in values.iter().enumerate() {
-        let seg = frac * w;
-        if seg <= 0.0 {
-            continue;
+    let filled = (frac.clamp(0.0, 1.0) * w).round();
+    if filled > 0.0 {
+        if accent {
+            let (r, g, b) = pink();
+            cr.set_source_rgb(r, g, b);
+        } else {
+            set_fg(cr, &fg, 0.88);
         }
-        match group_rgb(i) {
-            Some((r, g, b)) => cr.set_source_rgb(r, g, b),
-            None => set_fg(cr, &fg, 0.28),
-        }
-        cr.rectangle(x, 0.0, (seg - 2.0).max(1.0), h);
+        cr.rectangle(0.0, 0.0, filled, h);
         let _ = cr.fill();
-        x += seg;
     }
 }
 
-/// The legend dot of the i-th memory group
-pub fn legend_dot(i: usize) -> gtk::DrawingArea {
-    let dot = gtk::DrawingArea::new();
-    dot.set_content_width(8);
-    dot.set_content_height(8);
-    dot.set_valign(gtk::Align::Center);
-    dot.set_draw_func(move |area, cr, w, h| {
-        match group_rgb(i) {
-            Some((r, g, b)) => cr.set_source_rgb(r, g, b),
-            None => set_fg(cr, &area.color(), 0.28),
-        }
-        cr.arc(
-            f64::from(w) / 2.0,
-            f64::from(h) / 2.0,
-            f64::from(w.min(h)) / 2.0,
-            0.0,
-            std::f64::consts::TAU,
-        );
-        let _ = cr.fill();
-    });
-    dot
-}
-
-/// The stat strip above the cards: one cell per headline number
-pub struct Stats {
-    pub cpu: gtk::Label,
-    pub mem: gtk::Label,
-    pub swap: gtk::Label,
-    pub procs: gtk::Label,
-    pub problems: gtk::Label,
-    pub problems_cell: gtk::Box,
-}
-
-impl Stats {
-    pub fn new(row: &gtk::Box) -> Self {
-        let cell = |caption: &str| {
-            let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
-            b.set_hexpand(true);
-            b.add_css_class("hx-stat");
-            let v = gtk::Label::new(Some("-"));
-            v.set_xalign(0.0);
-            v.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            v.add_css_class("hx-stat-value");
-            let c = gtk::Label::new(Some(caption));
-            c.set_xalign(0.0);
-            c.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            c.add_css_class("hx-label");
-            b.append(&v);
-            b.append(&c);
-            row.append(&b);
-            (b, v)
-        };
-        let (_, cpu) = cell("处理器");
-        let (_, mem) = cell("内存");
-        let (_, swap) = cell("交换");
-        let (_, procs) = cell("进程");
-        let (problems_cell, problems) = cell("需要处理");
-        Self {
-            cpu,
-            mem,
-            swap,
-            procs,
-            problems,
-            problems_cell,
-        }
-    }
-}
-
-/// A card with a small section label on the left and a meta value on the right of its header;
-/// the body takes the card's spare height so a graph in it can grow
+/// A card with a 15 px heading and a meta value on its right, then the body, which takes the
+/// card's spare height
 pub fn card(title: &str) -> (gtk::Box, gtk::Box, gtk::Label) {
     let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     outer.add_css_class("card");
     outer.add_css_class("hx-card");
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    body.set_vexpand(true);
-    body.set_margin_top(14);
-    body.set_margin_bottom(16);
-    body.set_margin_start(16);
-    body.set_margin_end(16);
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    header.add_css_class("hx-card-head");
     let heading = gtk::Label::new(Some(title));
     heading.set_xalign(0.0);
     heading.set_hexpand(true);
-    heading.add_css_class("hx-label");
+    heading.add_css_class("hx-card-title");
     let meta = gtk::Label::new(None);
     meta.set_xalign(1.0);
+    meta.set_ellipsize(gtk::pango::EllipsizeMode::Start);
     meta.add_css_class("hx-meta");
     header.append(&heading);
     header.append(&meta);
-    body.append(&header);
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    body.set_vexpand(true);
+    body.add_css_class("hx-card-body");
+    outer.append(&header);
     outer.append(&body);
     (outer, body, meta)
 }
@@ -190,9 +130,23 @@ pub fn set_if_changed(label: &gtk::Label, text: &str) {
     }
 }
 
+pub fn set_markup_if_changed(label: &gtk::Label, markup: &str) {
+    if label.label().as_str() != markup {
+        label.set_markup(markup);
+    }
+}
+
 /// A size whose number and unit never wrap onto separate lines
 pub fn size(b: u64) -> String {
     bytes(b).replace(' ', "\u{a0}")
+}
+
+/// "29.9 GB" -> ("29.9", "GB"); a value without a unit keeps an empty one
+pub fn split_unit(s: &str) -> (String, String) {
+    match s.replace('\u{a0}', " ").split_once(' ') {
+        Some((n, u)) => (n.to_string(), u.to_string()),
+        None => (s.to_string(), String::new()),
+    }
 }
 
 /// "35 / 62 GB" when both sides share a unit, else "512 MB / 2.0 GB"
@@ -206,4 +160,16 @@ pub fn used_of(used: u64, total: u64) -> String {
 
 pub fn rate(v: f64) -> String {
     format!("{}/s", size(v as u64))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_split_into_number_and_unit() {
+        assert_eq!(split_unit("29.9\u{a0}GB"), ("29.9".into(), "GB".into()));
+        assert_eq!(split_unit("407 KB/s"), ("407".into(), "KB/s".into()));
+        assert_eq!(split_unit("34"), ("34".into(), String::new()));
+    }
 }

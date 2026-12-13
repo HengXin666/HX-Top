@@ -6,7 +6,6 @@ use adw::prelude::*;
 use gtk::gio;
 
 use crate::hx::storage::mounts::Filesystem;
-use crate::hx::storage::rules::Risk;
 use crate::hx::storage::scan::Tree;
 use crate::hx::storage::suggest::Suggestion;
 
@@ -48,17 +47,18 @@ pub fn bar(fraction: f64, alert: bool, thin: bool) -> gtk::ProgressBar {
     b
 }
 
-pub fn fs_row(f: &Filesystem) -> gtk::Box {
+pub fn fs_row(f: &Filesystem) -> gtk::ListBoxRow {
     let row = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    row.add_css_class("hx-row");
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let name = label(&f.mount, &["hx-card-text"]);
+    let name = label(&f.mount, &["hx-row-title"]);
     name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
     let kind = label(&format!("{} · {}", f.fs_type, f.device), &["hx-meta"]);
     kind.set_hexpand(true);
     kind.set_ellipsize(gtk::pango::EllipsizeMode::End);
     let used = label(
         &format!("{} · 剩 {}", used_of(f.used, f.total), size(f.avail)),
-        &["hx-num", "hx-card-text"],
+        &["hx-row-value"],
     );
     if f.is_full() {
         used.add_css_class("hx-text-alert");
@@ -68,7 +68,10 @@ pub fn fs_row(f: &Filesystem) -> gtk::Box {
     top.append(&used);
     row.append(&top);
     row.append(&bar(f.used_fraction(), true, false));
-    row
+    let r = gtk::ListBoxRow::new();
+    r.set_child(Some(&row));
+    r.set_activatable(false);
+    r
 }
 
 pub fn open_folder(path: &Path) {
@@ -99,17 +102,15 @@ pub fn entry_row(
     open_dir: &Path,
 ) -> gtk::ListBoxRow {
     let h = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    h.set_margin_top(8);
-    h.set_margin_bottom(8);
-    h.set_margin_start(12);
-    h.set_margin_end(8);
+    h.add_css_class("hx-row");
+    h.add_css_class("hx-row-tight");
     let img = gtk::Image::from_icon_name(icon);
     img.add_css_class("hx-dim");
     let v = gtk::Box::new(gtk::Orientation::Vertical, 4);
     v.set_hexpand(true);
     v.set_valign(gtk::Align::Center);
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let n = label(name, &["hx-card-text"]);
+    let n = label(name, &["hx-row-title"]);
     n.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
     n.set_hexpand(true);
     let m = label(meta, &["hx-meta"]);
@@ -117,7 +118,7 @@ pub fn entry_row(
     line.append(&m);
     v.append(&line);
     v.append(&bar(fraction, false, true));
-    let s = label(&size(bytes), &["hx-num", "hx-card-text"]);
+    let s = label(&size(bytes), &["hx-row-value"]);
     s.set_xalign(1.0);
     s.set_width_chars(8);
     let open = icon_button("folder-open-symbolic", "在文件管理器里打开");
@@ -138,12 +139,8 @@ pub fn entry_row(
 }
 
 pub fn note_row(text: &str) -> gtk::ListBoxRow {
-    let l = label(text, &["hx-meta"]);
+    let l = label(text, &["hx-meta", "hx-row"]);
     l.set_wrap(true);
-    l.set_margin_top(12);
-    l.set_margin_bottom(12);
-    l.set_margin_start(12);
-    l.set_margin_end(12);
     let row = gtk::ListBoxRow::new();
     row.set_child(Some(&l));
     row.set_activatable(false);
@@ -151,71 +148,43 @@ pub fn note_row(text: &str) -> gtk::ListBoxRow {
     row
 }
 
-fn chip_box(chips: &[(&str, &str)]) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    for (text, sev) in chips {
-        let holder = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        holder.add_css_class(sev);
-        let c = label(text, &["hx-chip"]);
-        c.set_valign(gtk::Align::Center);
-        holder.append(&c);
-        b.append(&holder);
-    }
-    b
-}
-
-/// A suggestion with its check box (none for information-only items), explanation, chips and size
+/// A suggestion: check box (none for information-only items), what it is and where, and its size;
+/// the one tag marks what does not come back by itself, the rule's explanation is the tooltip
 pub fn suggestion_row(
     s: &Suggestion,
     active: bool,
     on_toggle: impl Fn(bool) + 'static,
 ) -> gtk::ListBoxRow {
     let h = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    h.set_margin_top(10);
-    h.set_margin_bottom(10);
-    h.set_margin_start(12);
-    h.set_margin_end(12);
+    h.add_css_class("hx-row");
     let check = gtk::CheckButton::new();
     check.set_valign(gtk::Align::Center);
     check.set_active(active && !s.info_only);
     check.connect_toggled(move |c| on_toggle(c.is_active()));
-    if s.info_only {
-        check.set_sensitive(false);
-        check.set_tooltip_text(Some("只显示, 不在这里清理"));
-    }
-    let v = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    check.set_visible(!s.info_only);
+    let v = gtk::Box::new(gtk::Orientation::Vertical, 3);
     v.set_hexpand(true);
+    v.set_valign(gtk::Align::Center);
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let title = label(s.title, &["hx-card-text"]);
-    let sev = match s.risk {
-        Risk::Low => "hx-sev-low",
-        Risk::Mid => "hx-sev-mid",
-        Risk::High => "hx-sev-high",
-    };
-    let mut chips = vec![(s.risk.label(), sev)];
-    if s.info_only {
-        chips = vec![("只读信息", "hx-sev-low")];
-    } else if s.regenerable {
-        chips.push(("会自动重新生成", "hx-sev-low"));
-    } else {
-        chips.push(("删了不会回来", "hx-sev-mid"));
-    }
+    let title = label(s.title, &["hx-row-title"]);
     top.append(&title);
-    top.append(&chip_box(&chips));
-    let what = label(s.what, &["hx-meta", "hx-dim"]);
-    what.set_wrap(true);
-    what.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    if !s.info_only && !s.regenerable {
+        let holder = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        holder.add_css_class("hx-sev-mid");
+        let c = label("删了不会回来", &["hx-chip"]);
+        c.set_valign(gtk::Align::Center);
+        holder.append(&c);
+        top.append(&holder);
+    }
     let mut path_text = s.path.to_string_lossy().into_owned();
     if let Some(note) = &s.note {
         path_text = format!("{path_text} · {note}");
     }
     let path = label(&path_text, &["hx-meta"]);
     path.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    path.set_tooltip_text(Some(&path_text));
     v.append(&top);
-    v.append(&what);
     v.append(&path);
-    let sz = label(&size(s.bytes), &["hx-num", "hx-card-text"]);
+    let sz = label(&size(s.bytes), &["hx-row-value"]);
     sz.set_xalign(1.0);
     sz.set_width_chars(8);
     sz.set_valign(gtk::Align::Center);
@@ -224,6 +193,7 @@ pub fn suggestion_row(
     h.append(&sz);
     let row = gtk::ListBoxRow::new();
     row.set_child(Some(&h));
+    row.set_tooltip_text(Some(&format!("{}\n{path_text}", s.what)));
     row.set_activatable(!s.info_only);
     row.set_selectable(false);
     if !s.info_only {
@@ -238,17 +208,15 @@ pub fn confirm_dialog(items: &[Suggestion]) -> adw::AlertDialog {
     let total: u64 = items.iter().map(|s| s.bytes).sum();
     let can_trash = items.iter().all(|s| s.trash_ok);
     let can_delete = items.iter().all(|s| s.permanent_ok);
-    let mut body = String::from(
-        "移到回收站后还能从回收站找回; 回收站和这些文件在同一块盘上, 清空回收站后才真正腾出空间",
-    );
+    let mut body = String::from("移到回收站还能找回; 清空回收站后才腾出空间");
     if !can_trash {
-        body = "所选里有回收站本身, 它只能永久删除".into();
+        body = "回收站本身只能永久删除".into();
     }
     if !can_delete && !can_trash {
-        body = "所选的项一部分只能移到回收站, 一部分只能永久删除, 请分开清理".into();
+        body = "有的只能移到回收站, 有的只能永久删除, 分开清理".into();
     }
     let dialog = adw::AlertDialog::builder()
-        .heading(format!("清理 {} 项, 共 {}?", items.len(), size(total)))
+        .heading(format!("清理 {} 项 · {}?", items.len(), size(total)))
         .body(body)
         .prefer_wide_layout(true)
         .build();
