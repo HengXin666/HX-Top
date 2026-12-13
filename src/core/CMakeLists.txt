@@ -7,10 +7,16 @@ add_library(hxcore STATIC
     cli_procs.cpp
     collector.cpp collector.h
     commands.cpp
+    devices/devices.cpp devices/devices.h
+    devices/gpu.cpp
+    devices/io.cpp
+    devices/pci.cpp
+    devices/sysfs.cpp devices/sysfs.h
     format.cpp format.h
     json.cpp json.h
     kill.cpp kill.h
     machine.cpp machine.h
+    names.cpp names.h
     origin.cpp origin.h
     paths.cpp paths.h
     ports.cpp ports.h
@@ -30,5 +36,5 @@ add_library(hxcore STATIC
     storage/tree.cpp
 )
 target_include_directories(hxcore PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(hxcore PUBLIC Qt6::Core Qt6::DBus Qt6::Network)
+target_link_libraries(hxcore PUBLIC Qt6::Core Qt6::DBus Qt6::Network ${CMAKE_DL_LIBS})
 target_compile_options(hxcore PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
