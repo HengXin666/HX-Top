@@ -35,7 +35,6 @@ jobs:
         env:
           HX_APPIMAGE_WORK: ${{ runner.temp }}/appimage
           HX_APPIMAGE_UPDATE_INFO: gh-releases-zsync|HengXin666|HX-Top|latest|HX-Top-*x86_64.AppImage.zsync
-          APPIMAGE_EXTRACT_AND_RUN: 1
         run: |
           # linuxdeploy-plugin-gtk copies this dir; Ubuntu ships GTK 4 without loadable modules
           mkdir -p "$(pkg-config --variable=libdir gtk4)/gtk-4.0"
@@ -43,7 +42,7 @@ jobs:
           ls -la dist
           app=$(ls dist/HX-Top-*-x86_64.AppImage)
           "$app" --appimage-updateinformation
-          "$app" --json snapshot --sample-ms 0 > /dev/null
+          APPIMAGE_EXTRACT_AND_RUN=1 "$app" --json snapshot --sample-ms 0 > /dev/null
           test -s "$app.zsync"
           if [ "${GITHUB_REF_TYPE}" = tag ]; then
             case "$app" in *"-${GITHUB_REF_NAME#v}-x86_64.AppImage") ;; *) echo "tag ${GITHUB_REF_NAME} does not match $app"; exit 1 ;; esac
