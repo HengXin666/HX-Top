@@ -1,4 +1,4 @@
-/* HX design language on libadwaita: WeChat IME layout and neutrals, the blog's pink; see docs/design.md */
+/* HX design language, direction B "Quiet": borderless rounded cards on a flat window, one pink accent; see docs/design.md */
 @import url("resource:///com/hengxin666/HXTop/hx-tokens.css");
 
 :root {
@@ -11,11 +11,13 @@
   --view-fg-color: var(--hx-window-fg);
   --headerbar-bg-color: var(--hx-window-bg);
   --headerbar-fg-color: var(--hx-window-fg);
+  --headerbar-backdrop-color: var(--hx-window-bg);
   --headerbar-shade-color: transparent;
-  --sidebar-bg-color: var(--hx-sidebar-bg);
+  --sidebar-bg-color: var(--hx-window-bg);
   --sidebar-fg-color: var(--hx-window-fg);
-  --sidebar-backdrop-color: var(--hx-sidebar-bg);
+  --sidebar-backdrop-color: var(--hx-window-bg);
   --sidebar-shade-color: transparent;
+  --sidebar-border-color: transparent;
   --card-bg-color: var(--hx-card-bg);
   --card-fg-color: var(--hx-window-fg);
   --card-shade-color: transparent;
@@ -27,8 +29,8 @@
   --warning-color: var(--hx-warning);
   --error-color: var(--hx-destructive);
 
-  --hx-radius-sm: 7px;
-  --hx-radius-md: 12px;
+  --hx-radius-sm: 11px;
+  --hx-radius-md: 18px;
   --hx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -38,18 +40,20 @@ window {
   font-size: 14px;
 }
 
-/* cards: white on the grey window, a 1 px line and no drop shadow */
+/* cards: flat fills, 18 px corners, no ring and no shadow */
 .card,
 .boxed-list,
-list.boxed-list {
+list.boxed-list,
+.hx-card {
   background-color: var(--hx-card-bg);
   border-radius: var(--hx-radius-md);
-  box-shadow: 0 0 0 1px var(--hx-border);
+  box-shadow: none;
 }
 
 .boxed-list > row,
 list.boxed-list > row {
   transition: background-color 150ms var(--hx-ease);
+  border-radius: 0;
 }
 
 .boxed-list > row:not(:last-child),
@@ -63,17 +67,18 @@ list.boxed-list > row.activatable:hover {
 
 list.boxed-list > row > box.header,
 list.boxed-list > row.expander > box > list > row > box.header {
-  padding-left: 18px;
-  padding-right: 14px;
+  padding-left: 22px;
+  padding-right: 22px;
 }
 
 row .title {
   font-size: 14px;
+  font-weight: 600;
 }
 
 row .subtitle {
-  font-size: 12px;
-  color: var(--hx-text-faint);
+  font-size: 12.5px;
+  color: var(--hx-text-dim);
 }
 
 separator {
@@ -81,44 +86,105 @@ separator {
   min-height: 1px;
 }
 
-/* header bars: the page title sits large at the left, as the WeChat IME page title */
+/* window chrome: the sidebar floats as a card; page headers carry a large title, meta and a search pill */
 headerbar {
   box-shadow: none;
+  background-color: transparent;
 }
 
-.hx-page-title {
-  font-size: 20px;
-  font-weight: 600;
-  margin-left: 12px;
-}
-
-.hx-sidebar-head {
+.hx-sidebar-card {
   background-color: var(--hx-sidebar-bg);
+  border-radius: var(--hx-radius-md);
+  margin: 10px 0 10px 10px;
+}
+
+.hx-sidebar-card headerbar {
+  min-height: 0;
+  padding: 8px 6px 0;
 }
 
 .hx-brand {
-  margin-left: 8px;
+  padding: 10px 8px 18px;
+}
+
+.hx-app-tile {
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 11px;
+  background-color: var(--hx-accent-bg);
+  color: var(--hx-accent-fg);
 }
 
 .hx-brand-name {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .hx-brand-sub {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hx-text-faint);
 }
 
-/* sidebar: the selected page is a solid pink pill with dark text, as WeChat IME's green one */
+.hx-sidebar-foot {
+  padding: 12px 26px 18px;
+  font-size: 12.5px;
+  color: var(--hx-text-faint);
+}
+
+.hx-sidebar-foot .hx-foot-value {
+  color: var(--hx-text-dim);
+  font-weight: 500;
+}
+
+.hx-page-head {
+  min-height: 72px;
+  padding: 14px 32px 4px 28px;
+}
+
+.hx-page-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.hx-page-meta {
+  font-size: 13px;
+  color: var(--hx-text-faint);
+  margin-top: 6px;
+}
+
+entry.hx-search,
+.hx-search {
+  min-height: 36px;
+  min-width: 280px;
+  border-radius: 18px;
+  background-color: var(--hx-card-bg);
+  box-shadow: none;
+  outline-color: transparent;
+  padding: 0 16px;
+  font-size: 13.5px;
+  color: var(--hx-window-fg);
+}
+
+.hx-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--hx-accent-bg);
+}
+
+.hx-search image {
+  color: var(--hx-text-faint);
+}
+
+/* sidebar items: icon, name and at most a count; the selected page is a solid pink pill */
 .navigation-sidebar {
   background-color: transparent;
-  padding: 4px 0;
+  padding: 0 0 4px;
 }
 
 .navigation-sidebar > row {
-  margin: 1px 10px;
-  border-radius: 9px;
+  margin: 2px 12px;
+  min-height: 42px;
+  padding: 0 6px;
+  border-radius: var(--hx-radius-sm);
   transition: background-color 150ms var(--hx-ease), color 150ms var(--hx-ease);
 }
 
@@ -132,43 +198,32 @@ headerbar {
   color: var(--hx-accent-fg);
 }
 
-.navigation-sidebar > row:selected .sidebar-meta,
-.navigation-sidebar > row:selected .subtitle,
-.navigation-sidebar > row:selected .caption {
-  color: rgba(26, 18, 28, 0.72);
+.navigation-sidebar > row image {
+  color: var(--hx-text-dim);
 }
 
-.navigation-sidebar > row:selected .small-graph {
-  background-color: rgba(255, 255, 255, 0.5);
+.navigation-sidebar > row:selected image,
+.navigation-sidebar > row:selected .sidebar-value {
+  color: var(--hx-accent-fg);
 }
 
 .navigation-sidebar > row:selected label {
   font-weight: 600;
 }
 
-.hx-sidebar-section {
-  font-size: 12px;
-  color: var(--hx-text-faint);
-  margin: 14px 22px 4px;
-}
-
-.sidebar-item .subtitle,
-.sidebar-item .caption {
-  color: var(--hx-text-faint);
+.sidebar-item {
+  font-size: 14.5px;
 }
 
 .sidebar-value {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--hx-text-faint);
 }
 
-.sidebar-meta {
-  margin-top: -2px;
-}
-
-/* page body: 32 px sides as the WeChat IME page, 16 px between blocks */
+/* page body */
 .hx-page-content {
-  margin: 4px 32px 28px;
+  margin: 6px 32px 24px 28px;
 }
 
 .hx-section {
@@ -178,16 +233,26 @@ headerbar {
   margin-top: 10px;
 }
 
-/* folds: title, count and total on one line, a chevron that turns when open (blog playlist groups) */
+/* folds are cards: the head line inside, the rows under a hairline */
+.hx-fold {
+  background-color: var(--hx-card-bg);
+  border-radius: var(--hx-radius-md);
+  padding: 4px 0;
+}
+
 button.hx-fold-head {
-  padding: 6px 6px 6px 4px;
-  border-radius: var(--hx-radius-sm);
+  padding: 12px 22px 10px;
+  border-radius: var(--hx-radius-md);
   min-height: 0;
+  background-color: transparent;
 }
 
 button.hx-fold-head:hover {
-  background-color: var(--hx-surface-2);
-  background-color: color-mix(in srgb, var(--hx-window-fg) 5%, transparent);
+  background-color: transparent;
+}
+
+button.hx-fold-head:hover .hx-fold-title {
+  color: var(--hx-accent);
 }
 
 .hx-fold-title {
@@ -197,7 +262,7 @@ button.hx-fold-head:hover {
 
 .hx-fold-count {
   font-feature-settings: "tnum";
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--hx-text-faint);
   margin-top: 2px;
 }
@@ -205,7 +270,6 @@ button.hx-fold-head:hover {
 .hx-fold-total {
   font-feature-settings: "tnum";
   font-size: 13px;
-  font-weight: 400;
   color: var(--hx-text-dim);
 }
 
@@ -221,7 +285,13 @@ button.hx-fold-head:hover {
 }
 
 .hx-fold > revealer > * {
-  margin-top: 6px;
+  margin-top: 0;
+}
+
+.hx-fold list.boxed-list,
+.hx-fold .boxed-list {
+  background-color: transparent;
+  border-radius: 0 0 var(--hx-radius-md) var(--hx-radius-md);
 }
 
 .hx-fold.hx-sev-high > button .hx-fold-title,
@@ -229,13 +299,13 @@ button.hx-fold-head:hover {
   color: var(--hx-destructive);
 }
 
-/* rows built by hand: the WeChat IME row padding */
+/* rows built by hand */
 .hx-row {
-  padding: 11px 18px;
+  padding: 11px 22px;
 }
 
 .hx-row.hx-row-tight {
-  padding: 7px 10px 7px 18px;
+  padding: 7px 14px 7px 22px;
 }
 
 .hx-row-title {
@@ -244,22 +314,41 @@ button.hx-fold-head:hover {
 
 .hx-row-value {
   font-feature-settings: "tnum";
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 500;
   margin-left: 8px;
 }
 
-/* buttons: 7 px radius and a hairline, primary is a pink pill (WeChat IME QPushButton#primary) */
+/* buttons: round pills; primary pink, secondary on the second card tone */
 button {
-  border-radius: var(--hx-radius-sm);
+  border-radius: 999px;
   transition: background-color 150ms var(--hx-ease), color 150ms var(--hx-ease), box-shadow 150ms var(--hx-ease);
 }
 
-button.suggested-action {
-  border-radius: 999px;
-  padding-left: 18px;
-  padding-right: 18px;
+button.suggested-action,
+button.hx-primary {
+  background-color: var(--hx-accent-bg);
+  color: var(--hx-accent-fg);
+  min-height: 38px;
+  padding: 0 18px;
   font-weight: 600;
+}
+
+button.hx-secondary {
+  background-color: var(--hx-surface-1);
+  color: var(--hx-window-fg);
+  min-height: 38px;
+  padding: 0 18px;
+  font-weight: 600;
+}
+
+button.hx-primary:hover,
+button.suggested-action:hover {
+  background-color: color-mix(in srgb, var(--hx-accent-bg) 88%, white);
+}
+
+button.hx-secondary:hover {
+  background-color: var(--hx-surface-2);
 }
 
 button.destructive-action {
@@ -267,33 +356,73 @@ button.destructive-action {
   color: var(--hx-destructive);
 }
 
-/* in list rows the end buttons stay neutral until hovered, so a long list is not a wall of red */
-row button.destructive-action {
-  background-color: var(--hx-card-bg);
+/* round end buttons in rows stay neutral until hovered */
+row button.destructive-action,
+button.hx-round {
+  background-color: var(--hx-surface-1);
   color: var(--hx-window-fg);
-  box-shadow: inset 0 0 0 1px var(--hx-border-strong);
-  font-weight: 400;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 30px;
+  padding: 0 14px;
+}
+
+row button.destructive-action:hover,
+button.hx-round:hover {
+  background-color: var(--hx-accent-bg);
+  color: var(--hx-accent-fg);
+}
+
+button.hx-round.hx-hot {
+  background-color: var(--hx-accent-bg);
+  color: var(--hx-accent-fg);
+  font-weight: 600;
   min-height: 26px;
   padding: 0 12px;
 }
 
-row button.destructive-action:hover {
-  color: var(--hx-destructive);
-  box-shadow: inset 0 0 0 1px var(--hx-destructive);
-}
-
 button.hx-link {
-  color: var(--hx-accent);
+  color: var(--hx-text-dim);
   padding: 2px 8px;
   min-height: 0;
   font-size: 13px;
+  background-color: transparent;
 }
 
-/* type: meta 12 px, tabular figures on numbers only */
+button.hx-link:hover {
+  color: var(--hx-accent);
+}
+
+/* segmented control */
+.hx-seg {
+  background-color: var(--hx-card-bg);
+  border-radius: 18px;
+  padding: 3px;
+  margin-left: 18px;
+}
+
+.hx-seg > button {
+  min-height: 30px;
+  padding: 0 16px;
+  border-radius: 15px;
+  background-color: transparent;
+  color: var(--hx-text-dim);
+  font-size: 13.5px;
+  box-shadow: none;
+}
+
+.hx-seg > button:checked {
+  background-color: var(--hx-surface-1);
+  color: var(--hx-window-fg);
+  font-weight: 600;
+}
+
+/* type */
 .hx-label,
 .hx-meta {
   font-feature-settings: "tnum";
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--hx-text-faint);
 }
 
@@ -302,76 +431,285 @@ button.hx-link {
 }
 
 .hx-card-text {
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .hx-device {
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .hx-dim {
   color: var(--hx-text-dim);
 }
 
-/* overview head: the machine name and one faint line about it */
-.hx-machine {
-  font-size: 17px;
-  font-weight: 600;
-}
-
-/* device strip: one card, cells split by hairlines, value over name */
-.hx-stats {
-  background-color: var(--hx-card-bg);
-  border-radius: var(--hx-radius-md);
-  box-shadow: 0 0 0 1px var(--hx-border);
-}
-
-.hx-stat {
-  padding: 12px 18px;
-}
-
-.hx-stat + .hx-stat {
-  box-shadow: inset 1px 0 var(--hx-border);
-}
-
-.hx-stat-value {
-  font-feature-settings: "tnum";
-  font-weight: 600;
-  font-size: 22px;
-}
-
-.hx-stat-caption {
-  font-size: 12px;
+.hx-faint {
   color: var(--hx-text-faint);
 }
 
-.hx-stat.hx-alert .hx-stat-value {
-  color: var(--hx-destructive);
+.hx-accent-text {
+  color: var(--hx-accent);
 }
 
-/* cards with a heading: 15 px title, hairline, body (WeChat IME Card head) */
+/* overview: summary card */
+.hx-hero {
+  padding: 24px 28px;
+}
+
+.hx-hero-kicker {
+  color: var(--hx-text-dim);
+  font-size: 13px;
+}
+
+.hx-hero-title {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.hx-hero-text {
+  color: var(--hx-text-dim);
+  font-size: 13.5px;
+}
+
+/* overview: metric cards with a large light numeral */
+.hx-metric {
+  padding: 18px 20px 16px;
+  min-height: 160px;
+}
+
+.hx-metric-label {
+  color: var(--hx-text-dim);
+  font-size: 13.5px;
+}
+
+.hx-metric-label image {
+  color: var(--hx-text-dim);
+}
+
+.hx-metric-right {
+  color: var(--hx-text-faint);
+  font-size: 12px;
+}
+
+.hx-metric-num {
+  font-feature-settings: "tnum";
+  font-size: 46px;
+  font-weight: 300;
+  letter-spacing: -1px;
+}
+
+.hx-metric-num.hx-pink {
+  color: var(--hx-accent);
+}
+
+.hx-metric-unit {
+  font-size: 17px;
+  color: var(--hx-text-faint);
+  margin-left: 4px;
+  margin-bottom: 8px;
+}
+
+.hx-metric-sub {
+  font-feature-settings: "tnum";
+  color: var(--hx-text-faint);
+  font-size: 12.5px;
+}
+
+/* card heads: title, faint note, link at the right */
 .hx-card-head {
-  padding: 12px 18px 10px;
+  padding: 14px 22px 8px;
 }
 
 .hx-card-title {
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
+}
+
+.hx-card-note {
+  color: var(--hx-text-faint);
+  font-size: 13px;
+  margin-left: 10px;
 }
 
 .hx-card-body {
-  padding: 14px 18px 16px;
+  padding: 14px 20px 16px;
 }
 
 .hx-toolbar {
   padding: 10px 14px;
 }
 
-/* graphs: transparent plot on a faint well */
+/* list items inside cards: tile, two lines, value, round button */
+.hx-item {
+  padding: 11px 22px;
+}
+
+.hx-item + .hx-item {
+  box-shadow: inset 0 1px var(--hx-border);
+}
+
+.hx-item-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.hx-item-sub {
+  color: var(--hx-text-dim);
+  font-size: 12.5px;
+}
+
+.hx-item-value {
+  font-feature-settings: "tnum";
+  font-size: 15px;
+  font-weight: 500;
+}
+
+/* app tiles: the app icon, or a monogram on the second card tone */
+.hx-tile {
+  border-radius: 10px;
+}
+
+.hx-tile.hx-mono {
+  background-color: var(--hx-surface-1);
+  color: var(--hx-text-dim);
+  font-weight: 700;
+}
+
+/* network and top-five cards */
+.hx-net-num {
+  font-feature-settings: "tnum";
+  font-size: 26px;
+  font-weight: 300;
+}
+
+.hx-net-unit {
+  font-size: 13px;
+  color: var(--hx-text-faint);
+  margin-left: 3px;
+  margin-bottom: 4px;
+}
+
+.hx-top-name {
+  font-weight: 500;
+  font-size: 13.5px;
+}
+
+progressbar.hx-topbar > trough,
+progressbar.hx-topbar > trough > progress {
+  min-height: 3px;
+  border-radius: 2px;
+}
+
+progressbar.hx-topbar > trough {
+  background-color: var(--hx-surface-2);
+}
+
+progressbar.hx-topbar > trough > progress {
+  background-color: var(--hx-text-faint);
+}
+
+progressbar.hx-topbar.hx-first > trough > progress {
+  background-color: var(--hx-accent-bg);
+}
+
+/* processes page */
+.hx-group-head {
+  padding: 14px 20px;
+}
+
+.hx-group-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hx-group-cpu {
+  font-feature-settings: "tnum";
+  color: var(--hx-text-dim);
+  font-size: 13px;
+}
+
+.hx-group-mem {
+  font-feature-settings: "tnum";
+  font-size: 20px;
+  font-weight: 300;
+}
+
+.hx-kid {
+  padding: 8px 20px 8px 74px;
+  box-shadow: inset 0 1px var(--hx-border);
+}
+
+.hx-kid.hx-flat {
+  padding-left: 20px;
+}
+
+.hx-kid:first-child.hx-flat {
+  box-shadow: none;
+}
+
+.hx-kid:hover {
+  background-color: color-mix(in srgb, var(--hx-surface-1) 60%, transparent);
+}
+
+.hx-kid.hx-selected {
+  background-color: var(--hx-surface-1);
+  box-shadow: none;
+}
+
+.hx-kid-name {
+  font-weight: 500;
+  font-size: 13.5px;
+}
+
+.hx-kid-num {
+  font-feature-settings: "tnum";
+  color: var(--hx-text-dim);
+  font-size: 13px;
+}
+
+.hx-kid-mem {
+  font-feature-settings: "tnum";
+  font-size: 13.5px;
+}
+
+.hx-detail {
+  padding: 24px 22px;
+}
+
+.hx-detail-name {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.hx-badge {
+  font-size: 12.5px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background-color: var(--hx-accent-soft);
+  color: var(--hx-accent);
+}
+
+.hx-kv {
+  padding: 9px 0;
+  box-shadow: inset 0 1px var(--hx-border);
+  font-size: 13px;
+}
+
+.hx-kv-key {
+  color: var(--hx-text-faint);
+}
+
+.hx-code {
+  font-family: "JetBrainsMono Nerd Font Mono", "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  color: var(--hx-text-dim);
+}
+
+/* graphs: transparent plot on a faint well (upstream device pages) */
 .graph,
 .small-graph {
   background-color: var(--hx-surface-1);
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 /* bars */
@@ -412,12 +750,12 @@ button.hx-crumb.hx-crumb-current {
   font-weight: 600;
 }
 
-/* tags: small and square-ish like the playlist's 词 tag, tinted by severity */
+/* tags: small pills, tinted by severity */
 .hx-chip {
   min-width: 40px;
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 4px;
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 10px;
 }
 
 .hx-sev-high .hx-chip {
@@ -435,7 +773,7 @@ button.hx-crumb.hx-crumb-current {
   background-color: color-mix(in srgb, var(--hx-info) 12%, transparent);
 }
 
-/* process and app tables */
+/* process and app tables (upstream pages) */
 .resources-columnview {
   background-color: var(--hx-window-bg);
 }

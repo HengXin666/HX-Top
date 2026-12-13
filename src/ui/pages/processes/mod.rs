@@ -35,7 +35,7 @@ use self::groups::{Groups, entry_of};
 use self::process_entry::ProcessEntry;
 use self::process_name_cell::ResProcessNameCell;
 
-pub const TAB_ID: &str = "processes";
+pub const TAB_ID: &str = "process-table";
 
 static LONGEST_PRIORITY_LABEL: LazyLock<u32> = LazyLock::new(|| {
     // make sure that no matter how short the longest current locale's translation for a priority may be, a signed

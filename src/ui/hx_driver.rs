@@ -229,20 +229,56 @@ pub fn show_tab(window: &MainWindow, tab_id: &str) {
     }
 }
 
+/// The search pill on any page but Processes opens Processes with the typed text
+pub fn route_search(window: &MainWindow, from_tab: &str, text: &str) {
+    let imp = window.imp();
+    let mut target: Option<(adw::ToolbarView, ResHxPage)> = None;
+    for page in imp.content_stack.pages().iter::<gtk::StackPage>().flatten() {
+        let Ok(toolbar) = page.child().downcast::<adw::ToolbarView>() else {
+            continue;
+        };
+        if let Some(p) = toolbar.content().and_downcast::<ResHxPage>() {
+            if p.kind() == HxPageKind::Processes {
+                target = Some((toolbar, p));
+            }
+        }
+    }
+    let Some((toolbar, page)) = target else {
+        return;
+    };
+    if from_tab == HxPageKind::Processes.tab_id() {
+        if let Some(v) = page.procs() {
+            v.set_query(text);
+        }
+        return;
+    }
+    if text.is_empty() {
+        return;
+    }
+    show_tab(window, HxPageKind::Processes.tab_id());
+    if let Some(entry) = crate::ui::hx_chrome::search_entry(toolbar.upcast_ref()) {
+        entry.set_text(text);
+        entry.grab_focus();
+        entry.set_position(-1);
+    }
+}
+
 pub fn install(window: &MainWindow) {
     frame_stats(window);
     let overview = ResHxPage::new(HxPageKind::Overview);
     let problems = ResHxPage::new(HxPageKind::Problems);
     let origins = ResHxPage::new(HxPageKind::Origins);
+    let processes = ResHxPage::new(HxPageKind::Processes);
     // the Storage page runs nothing until its scan button is pressed
     let storage = ResHxPage::new(HxPageKind::Storage);
     window.add_page(&overview, HxPageKind::Overview.title(), "");
     window.add_page(&problems, HxPageKind::Problems.title(), "");
     window.add_page(&origins, HxPageKind::Origins.title(), "");
+    window.add_page(&processes, HxPageKind::Processes.title(), "");
     window.add_page(&storage, HxPageKind::Storage.title(), "");
     if let Some(o) = overview.overview() {
         let weak = window.downgrade();
-        o.more_button.connect_clicked(move |_| {
+        o.connect_more(move || {
             if let Some(window) = weak.upgrade() {
                 show_tab(&window, HxPageKind::Problems.tab_id());
             }
@@ -273,7 +309,7 @@ pub fn install(window: &MainWindow) {
             );
             let visible = selected
                 .and_downcast::<ResHxPage>()
-                .filter(|p| *p == overview || *p == problems || *p == origins);
+                .filter(|p| *p == overview || *p == problems || *p == origins || *p == processes);
             let paused = is_hidden(window.upcast_ref());
             drop(window);
 
@@ -289,7 +325,7 @@ pub fn install(window: &MainWindow) {
             }
             last = Some((page.clone(), Instant::now()));
             let worker = worker.clone();
-            let with_crashes = page.kind() != HxPageKind::Origins;
+            let with_crashes = !matches!(page.kind(), HxPageKind::Origins | HxPageKind::Processes);
             let data = gtk::gio::spawn_blocking(move || {
                 worker.lock().map(|mut w| w.gather(with_crashes)).ok()
             })
@@ -298,7 +334,16 @@ pub fn install(window: &MainWindow) {
             .flatten();
             if let Some(data) = data {
                 let started = Instant::now();
+                let n = data.problems.len();
                 hx_render::render(&page, Rc::new(data));
+                // pages that skip the crash log would report a smaller count
+                if let Some(window) = weak.upgrade().filter(|_| with_crashes) {
+                    window.imp().resources_sidebar.set_info(
+                        HxPageKind::Problems.tab_id(),
+                        n.to_string(),
+                        String::new(),
+                    );
+                }
                 debug!("hx render {:?} took {:.2?}", page.kind(), started.elapsed());
             }
         }

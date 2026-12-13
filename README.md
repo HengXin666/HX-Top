@@ -42,23 +42,23 @@ HX-Top 在 [Resources](https://github.com/nokyan/resources) 的基础上多做�
 
 同样的数据也有 JSON 命令行, Agent 不用开界面就能查 "这个端口是谁占的", "我起的东西还剩哪些没关"
 
-<p align="center"><img src="docs/screenshots/ui-v4/overview-dark.jpg" alt="总览: CPU, 内存按来源分组, 显卡, 磁盘, 网卡, 最该处理的问题" width="88%"></p>
+<p align="center"><img src="docs/screenshots/ui-v6/overview-dark.jpg" alt="总览: 值得看一眼的项, 处理器, 内存, 显卡, 磁盘, 需要处理, 网络, 占用最多" width="88%"></p>
 <p align="center"><sub>总览 (默认首页): 内存加交换按来源分组堆叠, 下方是最该处理的几个问题, 侧边栏每个设备都有实时数值</sub></p>
 
 ## 截图
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/ui-v4/storage-dark.jpg" alt="存储: 文件系统用量, 扫描, 可清理项"></td>
-    <td width="50%"><img src="docs/screenshots/ui-v4/overview-light.jpg" alt="总览, 浅色"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v6/storage-dark.jpg" alt="存储: 文件系统用量, 扫描, 可清理项"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v6/overview-light.jpg" alt="总览, 浅色"></td>
   </tr>
   <tr>
     <td align="center"><sub>存储: 每个文件系统的用量, 扫描后按规则列出可清理项</sub></td>
     <td align="center"><sub>总览, 浅色</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/ui-v3/problems-dark.jpg" alt="问题清单: 闲置占内存, 重复运行, 一直在吃 CPU"></td>
-    <td width="50%"><img src="docs/screenshots/ui-v3/origins-light.jpg" alt="来源: 按源头合计内存, 整组结束"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v6/problems-dark.jpg" alt="问题清单: 闲置占内存, 重复运行, 一直在吃 CPU"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v6/origins-light.jpg" alt="来源: 按源头合计内存, 整组结束"></td>
   </tr>
   <tr>
     <td align="center"><sub>问题清单: 每条写明来源, 工作区, 占用和建议</sub></td>
@@ -66,15 +66,15 @@ HX-Top 在 [Resources](https://github.com/nokyan/resources) 的基础上多做�
   </tr>
   <tr>
     <td width="50%"><img src="docs/screenshots/ui-v4/confirm-light.jpg" alt="清理确认: 列出要动的路径和去向"></td>
-    <td width="50%"><img src="docs/screenshots/ui-v4/sidebar-dark.jpg" alt="侧边栏: 设备实时数值"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v6/processes-dark.jpg" alt="进程: 按来源分组的卡片和详情"></td>
   </tr>
   <tr>
     <td align="center"><sub>清理前确认: 列出每个路径, 默认移到回收站</sub></td>
-    <td align="center"><sub>侧边栏: 型号, 占用, 频率, 温度, 读写</sub></td>
+    <td align="center"><sub>进程: 按来源分组, 展开看子进程, 右侧详情</sub></td>
   </tr>
 </table>
 
-问题清单和来源两张图拍于上一版界面 (侧边栏还没有实时数值), 页面本身没有变化; 全部截图在私有的无头 KWin 里拍, 1920×1080, 见 [docs/screenshots](docs/screenshots)
+清理确认一张图拍于上一版界面; 其余截图在私有的无头 KWin 里拍, 1440×900, DPI 96, 见 [docs/screenshots](docs/screenshots)
 
 ## 功能
 

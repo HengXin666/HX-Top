@@ -8,7 +8,7 @@ use gtk::{
 use log::trace;
 use std::collections::HashMap;
 
-use crate::utils::settings::{SETTINGS, SidebarMeterType};
+use crate::utils::settings::SETTINGS;
 
 use super::stack_sidebar_item::ResStackSidebarItem;
 
@@ -102,6 +102,10 @@ impl ResStackSidebar {
 
     /// Live text for one tile; unchanged text costs a map lookup
     pub fn set_info(&self, tab_id: &str, value: String, meta: String) {
+        // the sidebar shows names only; the one number it carries is the problem count
+        if tab_id != "problems" {
+            return;
+        }
         let imp = self.imp();
         let mut infos = imp.infos.borrow_mut();
         if infos
@@ -195,69 +199,13 @@ impl ResStackSidebar {
                 .sync_create()
                 .build();
 
-            sidebar_item.set_usage_label_visible(SETTINGS.sidebar_details());
-            SETTINGS.connect_sidebar_details(clone!(
-                #[weak(rename_to = item)]
-                sidebar_item,
-                move |sidebar_details| {
-                    item.set_usage_label_visible(sidebar_details);
-                }
-            ));
-
-            sidebar_item.set_detail_label_visible(
-                SETTINGS.sidebar_description()
-                    && !child.property::<GString>("tab_detail_string").is_empty(),
-            );
-            SETTINGS.connect_sidebar_description(clone!(
-                #[weak(rename_to = item)]
-                sidebar_item,
-                #[weak]
-                child,
-                move |sidebar_details| {
-                    // if the view doesn't provide a description, disable it regardless of the setting
-                    item.set_detail_label_visible(
-                        sidebar_details
-                            && !child.property::<GString>("tab_detail_string").is_empty(),
-                    );
-                }
-            ));
-
-            // TODO: generalize to "uses_meter"?
-            if child.property::<bool>("uses_progress_bar") {
-                if child.has_property("main_graph_color") {
-                    let b = child.property::<glib::Bytes>("main_graph_color");
-                    sidebar_item.graph().set_graph_color(b[0], b[1], b[2]);
-                }
-
-                sidebar_item.set_progress_bar_visible(
-                    SETTINGS.sidebar_meter_type() == SidebarMeterType::ProgressBar,
-                );
-                sidebar_item
-                    .graph()
-                    .set_visible(SETTINGS.sidebar_meter_type() == SidebarMeterType::Graph);
-                SETTINGS.connect_sidebar_meter_type(clone!(
-                    #[weak(rename_to = item)]
-                    sidebar_item,
-                    move |sidebar_meter_type| {
-                        item.set_progress_bar_visible(
-                            sidebar_meter_type == SidebarMeterType::ProgressBar,
-                        );
-                        item.graph()
-                            .set_visible(sidebar_meter_type == SidebarMeterType::Graph);
-                    }
-                ));
-                child
-                    .bind_property("usage", &sidebar_item, "usage")
-                    .sync_create()
-                    .build();
-
-                if let Some(data) = last_data_points.get(&child.property::<String>("tab_id")) {
-                    sidebar_item.graph().clear_data_points();
-                    sidebar_item.graph().push_data_points(data);
-                }
-            } else {
-                sidebar_item.set_progress_bar_visible(false);
-                sidebar_item.graph().set_visible(false);
+            sidebar_item.set_usage_label_visible(false);
+            sidebar_item.set_detail_label_visible(false);
+            sidebar_item.set_progress_bar_visible(false);
+            sidebar_item.graph().set_visible(false);
+            if let Some(data) = last_data_points.get(&child.property::<String>("tab_id")) {
+                sidebar_item.graph().clear_data_points();
+                sidebar_item.graph().push_data_points(data);
             }
 
             let row = gtk::ListBoxRow::builder()
@@ -268,6 +216,10 @@ impl ResStackSidebar {
                 .build();
 
             imp.list_box.append(&row);
+            // the upstream process table stays reachable by its tab id but is not listed
+            row.set_visible(
+                child.property::<String>("tab_id") != crate::ui::pages::processes::TAB_ID,
+            );
 
             row.set_focus_on_click(false);
 
@@ -325,36 +277,6 @@ impl ResStackSidebar {
             } else {
                 Ordering::Equal
             }
-        });
-
-        // sections: the HX pages, then process lists, then devices; a small label opens each later one
-        imp.list_box.set_header_func(|row, before| {
-            let section = |r: &gtk::ListBoxRow| {
-                r.child()
-                    .and_downcast::<ResStackSidebarItem>()
-                    .map(|i| match i.primary_ord() {
-                        0..=3 => 0,
-                        4..=5 => 1,
-                        _ => 2,
-                    })
-            };
-            let now = section(row);
-            if now.is_none() || before.and_then(section) == now {
-                row.set_header(None::<&gtk::Widget>);
-                return;
-            }
-            let text = match now {
-                Some(1) => "进程",
-                Some(2) => "设备",
-                _ => {
-                    row.set_header(None::<&gtk::Widget>);
-                    return;
-                }
-            };
-            let label = gtk::Label::new(Some(text));
-            label.set_xalign(0.0);
-            label.add_css_class("hx-sidebar-section");
-            row.set_header(Some(&label));
         });
 
         imp.list_box.connect_selected_rows_changed(clone!(

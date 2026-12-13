@@ -1,6 +1,6 @@
 # HX-Top design
 
-HX-Top looks like two things its user already uses every day: his WeChat input method settings window (the `wxv-ime` settings app, a copy of the Mac WeChat IME settings) for layout, neutrals and type, and the local music player page of his blog for how lists are grouped and folded. The blog gives the one accent, pink `#ff88ff`. It stays native GTK 4 / libadwaita: CSS on top of libadwaita plus a few cairo drawings
+HX-Top follows direction B "Quiet" of issue #11: macOS System Settings and Raycast cards. A floating rounded sidebar card, borderless rounded cards on a flat window, large light numerals, and one accent, the blog's pink `#ff88ff`. The mockups are `B-overview` and `B-processes` (HTML sources kept with the issue); folds and grouping still come from the blog's music page. It stays native GTK 4 / libadwaita: CSS on top of libadwaita plus a few cairo drawings
 
 ## References and what each gave
 
@@ -29,22 +29,22 @@ Dropped from earlier versions because they read as generated: a 3 px colored bar
 
 | token | light | dark | source |
 | --- | --- | --- | --- |
-| `--hx-window-bg` | `#f6f6f6` | `#1e1e1f` | WeChat IME win: content area |
-| `--hx-window-fg` | `#1f1f1f` | `#ececec` | WeChat IME text |
-| `--hx-card-bg` | `#ffffff` | `#2c2c2e` | WeChat IME card |
-| `--hx-sidebar-bg` | `#edeeef` | `#262628` | WeChat IME side |
-| `--hx-sidebar-hover` | `#e2e4e5` | `#313134` | WeChat IME side_hover |
-| `--hx-border` | `#e9e9ea` | `#3a3a3d` | WeChat IME line: card ring and row separators |
-| `--hx-border-strong` | `#dcdcdf` | `#4a4a4e` | WeChat IME btn_line: buttons, checks |
-| `--hx-surface-1` | `#f4f4f6` | `#232325` | WeChat IME field: graph wells, hover |
-| `--hx-surface-2` | `#e2e2e5` | `#48484b` | WeChat IME off: bar tracks |
-| `--hx-text-dim` | `#6e6e73` | `#98989d` | WeChat IME sub, light deepened to 4.9:1 on white |
-| `--hx-text-faint` | `#8a8a8e` | `#7a7a7f` | WeChat IME sub (light) / between sub and faint (dark) |
-| `--hx-shadow` | `rgba(0, 0, 0, 0.075)` | `rgba(0, 0, 0, 0.30)` | WeChat IME frame shadow base |
-| `--hx-accent-bg` | `#ff88ff` | `#ff88ff` | HXLoLi --ifm-color-primary, the selected nav fill |
-| `--hx-accent-fg` | `#1a121c` | `#1a121c` | HXLoLi .primary button text, text on the pink fill |
+| `--hx-window-bg` | `#f2f2f5` | `#121214` | B mockup --bg: the window behind the cards |
+| `--hx-window-fg` | `#1c1c1f` | `#f4f4f6` | B mockup --t1: primary text |
+| `--hx-card-bg` | `#ffffff` | `#1b1b1e` | B mockup --card: sidebar, cards, search pill |
+| `--hx-sidebar-bg` | `#ffffff` | `#1b1b1e` | B mockup --card: the floating sidebar card |
+| `--hx-sidebar-hover` | `#f0f0f3` | `#232327` | B mockup --card2: nav hover |
+| `--hx-border` | `rgba(0, 0, 0, 0.07)` | `rgba(255, 255, 255, 0.06)` | B mockup --line: row separators only |
+| `--hx-border-strong` | `#dcdce1` | `#34343a` | focus rings and checks |
+| `--hx-surface-1` | `#f0f0f3` | `#232327` | B mockup --card2: secondary buttons, tiles, selected rows |
+| `--hx-surface-2` | `#e6e6ea` | `#2c2c31` | bar and meter tracks |
+| `--hx-text-dim` | `#5f5f68` | `#a9a9b2` | B mockup --t2: secondary text |
+| `--hx-text-faint` | `#83838c` | `#74747e` | B mockup --t3: meta text, light deepened to 3.9:1 on white |
+| `--hx-shadow` | `rgba(0, 0, 0, 0.04)` | `rgba(0, 0, 0, 0)` | no shadows in dark; a hint in light |
+| `--hx-accent-bg` | `#ff88ff` | `#ff88ff` | HXLoLi --ifm-color-primary: selected nav, primary buttons |
+| `--hx-accent-fg` | `#210b21` | `#210b21` | B mockup --on-accent: text on the pink fill |
 | `--hx-accent` | `#b81fb9` | `#ff88ff` | --ifm-color-primary, light deepened in OKLCH for 4.5:1 on white |
-| `--hx-accent-soft` | `#fbe6fb` | `#3a2a3b` | WeChat IME accent_soft, in pink |
+| `--hx-accent-soft` | `#fbe6fb` | `rgba(255, 136, 255, 0.14)` | B mockup .badge: tinted pink behind pink text |
 | `--hx-destructive` | `#d8151e` | `#fc5855` | HX-UI --destructive |
 | `--hx-warning` | `#aa6000` | `#f5ae39` | HX-UI --warning |
 | `--hx-success` | `#008942` | `#42c070` | HX-UI --success |
@@ -59,23 +59,22 @@ Dropped from earlier versions because they read as generated: a 3 px colored bar
 
 ## Shape, spacing, type
 
-- Radius: 7 buttons, 8 graph wells, 9 sidebar items, 12 cards and lists, 4 tags, pill for primary buttons and bars
-- Spacing: 4 px steps; page sides 32, 12 to 16 between blocks; rows 11 / 18 padding, card heads 12 / 18
-- Type: `Noto Sans` for Latin and figures, then `Noto Sans CJK SC` / `PingFang SC` / `Microsoft YaHei UI` for Han, 14 px; page title 20 px 600; fold and card titles 15 px; row title 14; meta and subtitles 12 grey; numbers with `tnum`, values in rows 13 px 600. No letter spacing (it spreads Han apart). The system font is not inherited because it may be a Latin monospace
+- Radius: 18 cards, sidebar card and search pill; 11 sidebar items and the app tile; 10 app tiles in lists; pills for every button, chips and the segmented control
+- No borders around cards, no drop shadows, no gradients, no glow, no emoji; row separators are one hairline in `--hx-border`
+- Spacing: sidebar 252 px plus a 10 px float margin; page sides 28 / 32; 16 to 18 between cards; card heads 14 / 22; list items 11 / 22
+- Type: `Noto Sans` then `Noto Sans CJK SC` / `PingFang SC` / `Microsoft YaHei UI`, 14 px; page title 26 px 700; summary title 24 px 600; metric numerals 46 px 300 with a 17 px faint unit; card titles 15 px 600; item titles 14 px 600 over 12.5 px secondary text; numbers with `tnum`
 
 ## Layout
 
-- Sidebar (WeChat IME): app name and host on top; the four HX pages, then a small grey "进程" label over the process lists, then "设备" over the device tiles; the selected item is a solid pink pill with dark text, its graph well turns light so the line stays visible
-- Header: each page's title sits large at the left of its header instead of centered (`src/ui/hx_chrome.rs` moves it for every page, upstream ones included)
-- Content: clamped at 1240 px, 32 px sides
+- Sidebar card: a 38 px pink app tile with "HX-Top" and "host · system" (pressing it opens the app menu), then one line per page with an icon; no section labels, no graphs; the only number is the problem count at the right of 问题清单; the selected page is a solid pink pill with dark text; at the foot 电池 (first `/sys/class/power_supply/BAT*`) and 采集 lines
+- Header: the page title large at the left, then the page's own line (the overview's host, processor and uptime) or switch (the Processes grouping), and the search pill at the right; typing in the pill on any page opens 进程 with the text
+- Pages in the sidebar: 总览, 问题清单, 来源, 进程, 应用, 存储, then devices; the upstream process table stays reachable as tab `process-table` but is not listed
 
 ## Pages
 
-- Overview: the machine first (host name, system, processor model, uptime), then one strip of device cells (处理器, 内存, 显卡, 磁盘 with the home disk's free space, 进程; a full disk turns red), then the 需要处理 fold with the top four problems and a link to all, then 设备: CPU graph with the per-core strip, memory by origin with swap in the card head, and GPU, disk IO and network cards
-- 问题清单: folds by severity, 严重 (crashes) and 一般 (sustained CPU, idle memory) open, 轻微 (duplicates) folded; each head has its count and the memory involved; a row is kind tag, program name (× copies), where and how long, what to do, the value and an end button
-- 来源: folds by kind of source (应用, Agent, 编辑器, 终端 open; 容器, 系统服务, 无主进程, 未知 folded) with counts and memory; each source expands to its processes
-- 进程: a tree, one head row per app (系统进程 and 内核线程 grouped too) with the summed values, its processes under it; a selected head stands for all its processes when ending them; heads have no pid and never reach a process action
-- 存储: 磁盘 split into 系统 (/, /boot, /home, /usr, /var, /opt) and 数据盘, each a fold with used / total; the scan bar; 可清理 folds by category (缓存, 构建产物, 工作树, 回收站, 仅提示) folded by default with count and total; the 目录 explorer card; 最大的文件 folded
+- Overview: the summary card ("有 N 项值得看一眼", what can be closed safely and how much it frees, the /home space) with 查看全部 and 结束可以关的 N 项 (the confirm dialog lists name, pid and size of each process); four metric cards (处理器 with temperature and clock and pink history bars, 内存 with a meter, 显卡 with temperature, VRAM and grey bars, 磁盘 with /home free in pink and a pink meter); 需要处理 with the top five problems as app tiles and round buttons; 网络 down and up; 占用最多, the five largest origin groups with bars
+- 问题清单, 来源, 存储: their folds are cards: the head line inside, rows under a hairline
+- 进程: 按来源 (one card per origin group, the attribution the overview uses, so the numbers agree), 按应用 (groups merged by name, as the overview's 占用最多) and 平铺; a card opens onto its processes (CPU, memory, uptime; open state in the folds file under `procs/`); the details pane shows source, memory, CPU, ports and command line with 复制命令行 and 结束进程 (confirmed; protected processes are refused with the reason); search matches name, command line, pid or port
 
 ## Folds
 

@@ -993,6 +993,11 @@ impl MainWindow {
                     .map(|u| u.as_ref().ok().copied())
                     .collect()
             }),
+            cpu_temp: cpu.and_then(|c| c.temperature.as_ref().ok().map(|t| f64::from(*t))),
+            cpu_hz: cpu.and_then(|c| {
+                let f: Vec<u64> = c.frequencies.iter().flatten().copied().collect();
+                (!f.is_empty()).then(|| f.iter().sum::<u64>() as f64 / f.len() as f64)
+            }),
             mem: mem.and_then(|m| m.as_ref().ok()).map(|m| {
                 (
                     m.total_mem as u64,
@@ -1011,6 +1016,7 @@ impl MainWindow {
                     usage: g.usage_fraction,
                     used_vram: g.used_vram,
                     total_vram: g.total_vram,
+                    temp: g.temperature,
                 })
                 .collect(),
             disks: drives

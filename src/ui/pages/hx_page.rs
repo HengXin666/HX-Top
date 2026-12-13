@@ -12,6 +12,7 @@ use gtk::glib;
 use crate::hx::kill::{self, Target};
 
 use super::hx_overview::Overview;
+use super::hx_procs::ProcsView;
 use super::hx_render::HxData;
 use super::hx_storage::StorageView;
 
@@ -24,6 +25,7 @@ pub enum HxPageKind {
     Overview,
     Problems,
     Origins,
+    Processes,
     Storage,
 }
 
@@ -33,6 +35,7 @@ impl HxPageKind {
             HxPageKind::Overview => "overview",
             HxPageKind::Problems => "problems",
             HxPageKind::Origins => "origins",
+            HxPageKind::Processes => "processes",
             HxPageKind::Storage => "storage",
         }
     }
@@ -42,16 +45,18 @@ impl HxPageKind {
             HxPageKind::Overview => "总览",
             HxPageKind::Problems => "问题清单",
             HxPageKind::Origins => "来源",
+            HxPageKind::Processes => "进程",
             HxPageKind::Storage => "存储",
         }
     }
 
-    fn icon(self) -> &'static str {
+    fn icon(self) -> &'static [&'static str] {
         match self {
-            HxPageKind::Overview => "view-grid-symbolic",
-            HxPageKind::Problems => "dialog-warning-symbolic",
-            HxPageKind::Origins => "system-processes-symbolic",
-            HxPageKind::Storage => "drive-harddisk-symbolic",
+            HxPageKind::Overview => &["view-grid-symbolic", "view-app-grid-symbolic"],
+            HxPageKind::Problems => &["info-symbolic", "dialog-information-symbolic"],
+            HxPageKind::Origins => &["vcs-branch-symbolic", "system-processes-symbolic"],
+            HxPageKind::Processes => &["view-list-symbolic", "view-list-details-symbolic"],
+            HxPageKind::Storage => &["drive-harddisk-symbolic", "hdd-symbolic"],
         }
     }
 
@@ -60,6 +65,7 @@ impl HxPageKind {
             HxPageKind::Overview => super::OVERVIEW_PRIMARY_ORD,
             HxPageKind::Problems => super::PROBLEMS_PRIMARY_ORD,
             HxPageKind::Origins => super::ORIGINS_PRIMARY_ORD,
+            HxPageKind::Processes => super::HX_PROCESSES_PRIMARY_ORD,
             HxPageKind::Storage => super::STORAGE_PRIMARY_ORD,
         }
     }
@@ -91,6 +97,7 @@ mod imp {
         pub latest: RefCell<Option<Rc<HxData>>>,
         pub overview: RefCell<Option<Rc<Overview>>>,
         pub storage: RefCell<Option<Rc<StorageView>>>,
+        pub procs: RefCell<Option<Rc<ProcsView>>>,
         pub expanded: RefCell<HashSet<String>>,
         /// Member rows of expanded origin groups
         pub members: RefCell<HashMap<String, Vec<adw::ActionRow>>>,
@@ -137,6 +144,7 @@ mod imp {
                 latest: RefCell::default(),
                 overview: RefCell::default(),
                 storage: RefCell::default(),
+                procs: RefCell::default(),
                 expanded: RefCell::default(),
                 members: RefCell::default(),
                 uses_progress_bar: Cell::new(false),
@@ -210,13 +218,18 @@ impl ResHxPage {
         imp.kind.set(kind);
         imp.set_tab_id(kind.tab_id());
         imp.set_tab_name(kind.title());
-        *imp.icon.borrow_mut() = ThemedIcon::new(kind.icon()).into();
+        *imp.icon.borrow_mut() = ThemedIcon::from_names(kind.icon()).into();
         imp.primary_ord.set(kind.ord());
         if kind == HxPageKind::Overview {
             let overview = Overview::new();
             imp.stack.add_named(&overview.root, Some("overview"));
             imp.stack.set_visible_child_name("overview");
             *imp.overview.borrow_mut() = Some(overview);
+        } else if kind == HxPageKind::Processes {
+            let procs = ProcsView::new();
+            imp.stack.add_named(&procs.root, Some("procs"));
+            imp.stack.set_visible_child_name("procs");
+            *imp.procs.borrow_mut() = Some(procs);
         } else if kind == HxPageKind::Storage {
             let storage = StorageView::new();
             imp.stack.add_named(&storage.root, Some("storage"));
@@ -228,6 +241,19 @@ impl ResHxPage {
 
     pub fn overview(&self) -> Option<Rc<Overview>> {
         self.imp().overview.borrow().clone()
+    }
+
+    pub fn procs(&self) -> Option<Rc<ProcsView>> {
+        self.imp().procs.borrow().clone()
+    }
+
+    /// What sits right of the title in the page header: the overview's machine line, the
+    /// Processes page's grouping switch
+    pub fn header_extra(&self) -> Option<gtk::Widget> {
+        if let Some(o) = self.overview() {
+            return Some(o.meta.clone().upcast());
+        }
+        self.procs().map(|p| p.seg.clone().upcast())
     }
 
     pub fn kind(&self) -> HxPageKind {

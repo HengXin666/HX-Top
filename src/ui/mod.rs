@@ -119,6 +119,7 @@ fn gpu_npu_usage_string(
 pub mod dialogs;
 pub mod hx_chrome;
 pub mod hx_driver;
+pub mod hx_tiles;
 pub mod pages;
 pub mod palette;
 pub mod sidebar_info;

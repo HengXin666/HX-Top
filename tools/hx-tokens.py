@@ -24,26 +24,27 @@ def oklch(l, c, h):
 
 
 # name: (light, dark, source)
-# neutrals: the WeChat IME settings window (wxv-ime settings_app/theme.py); accent: the blog's pink
+# direction B "Quiet": borderless rounded cards on a flat window, as macOS System Settings and Raycast;
+# the blog's pink is the one accent
 TOKENS = {
     # surfaces and text
-    "window_bg": ("#f6f6f6", "#1e1e1f", "WeChat IME win: content area"),
-    "window_fg": ("#1f1f1f", "#ececec", "WeChat IME text"),
-    "card_bg": ("#ffffff", "#2c2c2e", "WeChat IME card"),
-    "sidebar_bg": ("#edeeef", "#262628", "WeChat IME side"),
-    "sidebar_hover": ("#e2e4e5", "#313134", "WeChat IME side_hover"),
-    "border": ("#e9e9ea", "#3a3a3d", "WeChat IME line: card ring and row separators"),
-    "border_strong": ("#dcdcdf", "#4a4a4e", "WeChat IME btn_line: buttons, checks"),
-    "surface_1": ("#f4f4f6", "#232325", "WeChat IME field: graph wells, hover"),
-    "surface_2": ("#e2e2e5", "#48484b", "WeChat IME off: bar tracks"),
-    "text_dim": ("#6e6e73", "#98989d", "WeChat IME sub, light deepened to 4.9:1 on white"),
-    "text_faint": ("#8a8a8e", "#7a7a7f", "WeChat IME sub (light) / between sub and faint (dark)"),
-    "shadow": ("rgba(0, 0, 0, 0.075)", "rgba(0, 0, 0, 0.30)", "WeChat IME frame shadow base"),
+    "window_bg": ("#f2f2f5", "#121214", "B mockup --bg: the window behind the cards"),
+    "window_fg": ("#1c1c1f", "#f4f4f6", "B mockup --t1: primary text"),
+    "card_bg": ("#ffffff", "#1b1b1e", "B mockup --card: sidebar, cards, search pill"),
+    "sidebar_bg": ("#ffffff", "#1b1b1e", "B mockup --card: the floating sidebar card"),
+    "sidebar_hover": ("#f0f0f3", "#232327", "B mockup --card2: nav hover"),
+    "border": ("rgba(0, 0, 0, 0.07)", "rgba(255, 255, 255, 0.06)", "B mockup --line: row separators only"),
+    "border_strong": ("#dcdce1", "#34343a", "focus rings and checks"),
+    "surface_1": ("#f0f0f3", "#232327", "B mockup --card2: secondary buttons, tiles, selected rows"),
+    "surface_2": ("#e6e6ea", "#2c2c31", "bar and meter tracks"),
+    "text_dim": ("#5f5f68", "#a9a9b2", "B mockup --t2: secondary text"),
+    "text_faint": ("#83838c", "#74747e", "B mockup --t3: meta text, light deepened to 3.9:1 on white"),
+    "shadow": ("rgba(0, 0, 0, 0.04)", "rgba(0, 0, 0, 0)", "no shadows in dark; a hint in light"),
     # accent: the blog's pink; text-colored accent darker in light so it reads on white
-    "accent_bg": ("#ff88ff", "#ff88ff", "HXLoLi --ifm-color-primary, the selected nav fill"),
-    "accent_fg": ("#1a121c", "#1a121c", "HXLoLi .primary button text, text on the pink fill"),
+    "accent_bg": ("#ff88ff", "#ff88ff", "HXLoLi --ifm-color-primary: selected nav, primary buttons"),
+    "accent_fg": ("#210b21", "#210b21", "B mockup --on-accent: text on the pink fill"),
     "accent": (oklch(0.56, 0.24, 328), "#ff88ff", "--ifm-color-primary, light deepened in OKLCH for 4.5:1 on white"),
-    "accent_soft": ("#fbe6fb", "#3a2a3b", "WeChat IME accent_soft, in pink"),
+    "accent_soft": ("#fbe6fb", "rgba(255, 136, 255, 0.14)", "B mockup .badge: tinted pink behind pink text"),
     # semantic; light L lowered to about 0.56 so 12px text keeps 4.3:1 on the light window
     "destructive": (oklch(0.56, 0.22, 27), oklch(0.68, 0.20, 25), "HX-UI --destructive"),
     "warning": (oklch(0.56, 0.15, 70), oklch(0.80, 0.15, 75), "HX-UI --warning"),
@@ -95,3 +96,8 @@ else:
     (ROOT / "data/resources/hx-tokens.css").write_text(css(0))
     (ROOT / "data/resources/style-dark.css").write_text(css(1))
     (ROOT / "src/ui/palette.rs").write_text(rust())
+    # keep the generated Rust in rustfmt's shape when rustfmt is installed
+    import shutil
+    import subprocess
+    if shutil.which("rustfmt"):
+        subprocess.run(["rustfmt", "--edition", "2024", str(ROOT / "src/ui/palette.rs")], check=False)
