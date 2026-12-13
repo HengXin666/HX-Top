@@ -7,7 +7,7 @@ HX-Top follows the HX design language: the HXLoLi blog, the HX-UI component libr
 | reference | taken |
 | --- | --- |
 | HXLoLi `src/css/custom.css` | the `--hx-*` tokens: pink `#ff88ff` as the only accent, gold / imouto blue / loligaaru purple as secondary hues, translucent surfaces (`surface-1` 3.5 %, `surface-2` 7 %), border 10 % / 9 %, text dim 62 % and faint 42 %, radius 8 / 12 / 18, `shadow-sm` |
-| HXLoLi `components/home/page.module.css` | type scale 11 / 12 / 13 / 15 / 20 / 28 with 4 px spacing steps; 11 px letter-spaced (0.08em) faint section labels; numbers in tabular mono at weight 600; the stat grid split by 1 px lines with the first value in the accent (`.stats`, `.animeStats`); 150 ms hover and 240 ms expand on `cubic-bezier(0.2, 0.8, 0.2, 1)`; nothing but border and color moves on hover |
+| HXLoLi `components/home/page.module.css` | type scale 11 / 12 / 13 / 15 / 20 / 28 with 4 px spacing steps; small faint section labels (the blog's 0.08em tracking is dropped for Han); tabular numbers at weight 600; the stat grid split by 1 px lines with the first value in the accent (`.stats`, `.animeStats`); 150 ms hover and 240 ms expand on `cubic-bezier(0.2, 0.8, 0.2, 1)`; nothing but border and color moves on hover |
 | HXLoLi anime page and blog list | restraint rules: no glow, gradient text, sweeping light or colored dots; the accent only marks the current item and hover; group titles followed by a mono count; pill phase badges and 3 px progress bars |
 | HX-UI `src/styles/theme.css` | OKLCH semantic colors (destructive, warning, success, info) in light and dark, sidebar neutral, `--radius` 12 with sm 8, motion rules (transform / opacity only, reduced motion respected) |
 | HX-UI `src/data/charts` | area charts: monotone curve, 2 px stroke (1.75 for sparklines), vertical fill fading from about 0.3 to 0.02, horizontal grid only at low opacity, no axis lines; HeatCalendar: an empty cell is the muted color, a level mixes the series color from 25 % to 100 %, 3 px corners |
@@ -57,7 +57,7 @@ The light text accent is the blog pink deepened to OKLCH L 0.56 so 13 px text ke
 
 - Radius: 8 (buttons, sidebar items, table rows), 10 (graph wells), 12 (boxed lists, stat strip), 18 (overview cards), pill (chips, bars)
 - Spacing: 4 px steps; cards pad 16, sit 16 apart, page margin 24
-- Type: body inherits the system font; section labels 80 % with 0.08em tracking in faint; meta and every number in `Geist Mono, JetBrains Mono, monospace` with tabular figures; stat values 125 % weight 600. The blog's rounded display font (M PLUS Rounded 1c) is not used: a missing family falls back to fontconfig's sans, not the user's chosen font
+- Type: the window sets `Noto Sans`, then `Noto Sans CJK SC` / `Microsoft YaHei` for Han, at 14 px; the system font is not inherited because it may be a Latin monospace (Consolas here), which leaves Chinese on a fallback with wide gaps. Scale: section labels and meta 12 px faint with no letter spacing (tracking spreads Han apart), card text 13 px, device names 12 px, stat values 24 px weight 600. Numbers get `font-feature-settings: "tnum"` (`.hx-num`, `.hx-meta`, `.hx-stat-value`) instead of a mono family, so labels around them stay in the sans. The blog's rounded display font (M PLUS Rounded 1c) is not used
 - Surfaces: a card is `card-bg` with a 1 px `border` ring and `shadow-sm` (0 2px 8px)
 
 ## Components
@@ -65,8 +65,11 @@ The light text accent is the blog pink deepened to OKLCH L 0.56 so 13 px text ke
 - Sidebar: selected item has the accent-soft fill, accent text and a 3 px inset accent bar; hover is `surface-1`
 - Stat strip (Overview): five cells (CPU, memory, swap, processes, problems) split by 1 px lines; CPU in the accent, the problem count in warning while above zero
 - Graphs: transparent plot on a `surface-1` well; monotone cubic curve that never overshoots the samples, 2 px (1.5 below 100 px tall), fill 0.28 to 0.02, three grid lines at 6 % of the text color when grids are on. Upstream pages keep their per-device colors in code; each is drawn in the HX series of the same hue family (blue and teal to blue, violet to purple, red to pink, orange to gold, green to green)
-- Per-core heat strip: one 3 px rounded cell per logical CPU with 3 px gaps; idle cells 7 % text color, busy cells pink at 25 % + 75 % of the load
-- Memory by origin: pill track at 7 %, one segment per top group in series order (pink, blue, gold, purple, green), the rest at 28 % text color, 2 px gaps; legend dot, name, mono size
+- Overview CPU graph: fills the card next to the memory card; it plots only the samples collected since the page opened, stretched from the left edge, on the smallest of 10 / 25 / 50 / 100 % that clears the peak by 15 %
+- Per-core heat strip: one 3 px rounded cell per logical CPU with 3 px gaps, edges on whole pixels so every cell is the same width; idle cells 7 % text color, busy cells pink at 25 % + 75 % of the load
+- Memory by origin: pill track at 7 %, one segment per top group in series order (pink, blue, gold, purple, green), the rest at 28 % text color, 2 px gaps; one legend row per group: dot, name ellipsized at its end, size right-aligned in tabular figures
+- Device lists (Overview): name on one line, value below; a value too wide for the card wraps; a GPU whose driver gives no usage or memory shows only its name
+- Problems and Origins lists are clamped at 1320 px (libadwaita's preferences page default is narrower), so a long problem stays on one line on a 1920 px window
 - Problems: a chip and a 3 px left bar per row by severity: crashes high (destructive), sustained CPU and idle memory mid (warning), duplicates low (info). End buttons in rows are outlined and neutral until hovered, so a long list is not a wall of red
 
 ## Motion

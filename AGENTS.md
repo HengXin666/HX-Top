@@ -19,7 +19,7 @@ No resident daemon; no subprocess polling; main-thread tick target < 4 ms; RSS/C
 ## Testing headless
 Never open windows on the real desktop. Use a private nested KWin:
 `kwin_wayland --virtual --no-lockscreen --width 1920 --height 1080 --socket hxtop-wl` inside `dbus-run-session`, then run hx-top with `WAYLAND_DISPLAY=hxtop-wl`.
-Screenshots: `spectacle -b -n -f -o out.png` inside that session. Frame pacing: `HX_TOP_FRAME_STATS=1`.
+Screenshots: `spectacle -b -n -f -o out.png` inside that session. When copying ~/.config/gtk-4.0 into a private XDG_CONFIG_HOME, set gtk-xft-dpi=98304: the real Wayland session takes text-scaling-factor 1.0 from the settings portal, which a private bus lacks, so the 1.7x X11 DPI that KDE writes to settings.ini would scale every font. Frame pacing: `HX_TOP_FRAME_STATS=1`.
 Unit tests: `cargo test` (after `meson setup`, which generates `src/config.rs`).
 
 ## Styling
