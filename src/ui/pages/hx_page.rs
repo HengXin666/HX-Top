@@ -14,6 +14,25 @@ use crate::hx::kill::{self, Target};
 use super::hx_overview::Overview;
 use super::hx_render::HxData;
 
+/// Widest the Problems and Origins lists grow, so a long problem stays on one line on a wide window
+const LIST_MAX_WIDTH: i32 = 1320;
+
+/// AdwPreferencesPage keeps its clamp private; find it in the page's own children and widen it
+fn widen_clamps(widget: &gtk::Widget) {
+    if let Some(clamp) = widget.downcast_ref::<adw::ClampScrollable>() {
+        clamp.set_maximum_size(LIST_MAX_WIDTH);
+        clamp.set_tightening_threshold(LIST_MAX_WIDTH * 3 / 4);
+    } else if let Some(clamp) = widget.downcast_ref::<adw::Clamp>() {
+        clamp.set_maximum_size(LIST_MAX_WIDTH);
+        clamp.set_tightening_threshold(LIST_MAX_WIDTH * 3 / 4);
+    }
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        widen_clamps(&c);
+        child = c.next_sibling();
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum HxPageKind {
     #[default]
@@ -150,6 +169,7 @@ mod imp {
     impl ObjectImpl for ResHxPage {
         fn constructed(&self) {
             self.parent_constructed();
+            widen_clamps(self.prefs.upcast_ref());
             self.stack.add_named(&self.prefs, Some("list"));
             self.stack.add_named(&self.empty, Some("empty"));
             self.empty.set_icon_name(Some("emblem-ok-symbolic"));
