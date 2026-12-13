@@ -21,3 +21,6 @@ Never open windows on the real desktop. Use a private nested KWin:
 `kwin_wayland --virtual --no-lockscreen --width 1920 --height 1080 --socket hxtop-wl` inside `dbus-run-session`, then run hx-top with `WAYLAND_DISPLAY=hxtop-wl`.
 Screenshots: `spectacle -b -n -f -o out.png` inside that session. Frame pacing: `HX_TOP_FRAME_STATS=1`.
 Unit tests: `cargo test` (after `meson setup`, which generates `src/config.rs`).
+
+## Styling
+Colors, radii and type follow the HX design language; see docs/design.md. Change a color in the table in tools/hx-tokens.py and rerun it (it writes data/resources/hx-tokens.css, style-dark.css and src/ui/palette.rs); never hand-edit those three. Component rules live in data/resources/style.css.
