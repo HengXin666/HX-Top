@@ -2,7 +2,7 @@ use log::{debug, info, trace};
 
 use adw::{prelude::*, subclass::prelude::*};
 use glib::clone;
-use gtk::{gdk, gio, glib};
+use gtk::{gio, glib};
 
 use crate::config::{self, APP_ID, PKGDATADIR, PROFILE, VERSION};
 use crate::i18n::i18n;
@@ -59,7 +59,6 @@ mod imp {
             // Set icons for shell
             gtk::Window::set_default_icon_name(APP_ID);
 
-            app.setup_css();
             app.setup_gactions();
             app.setup_accels();
         }
@@ -228,18 +227,6 @@ impl Application {
         self.set_accels_for_action("app.continue-app-process", &["<Control>N"]);
         self.set_accels_for_action("app.information-app-process", &["<Control>I"]);
         self.set_accels_for_action("app.process-options", &["<Control>O"]);
-    }
-
-    fn setup_css(&self) {
-        let provider = gtk::CssProvider::new();
-        provider.load_from_resource("/com/hengxin666/HXTop/style.css");
-        if let Some(display) = gdk::Display::default() {
-            gtk::style_context_add_provider_for_display(
-                &display,
-                &provider,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-            );
-        }
     }
 
     fn show_settings_dialog(&self) {
