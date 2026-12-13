@@ -37,6 +37,8 @@ jobs:
           HX_APPIMAGE_UPDATE_INFO: gh-releases-zsync|HengXin666|HX-Top|latest|HX-Top-*x86_64.AppImage.zsync
           APPIMAGE_EXTRACT_AND_RUN: 1
         run: |
+          # linuxdeploy-plugin-gtk copies this dir; Ubuntu ships GTK 4 without loadable modules
+          mkdir -p "$(pkg-config --variable=libdir gtk4)/gtk-4.0"
           build-aux/appimage/build-appimage.sh dist
           ls -la dist
           app=$(ls dist/HX-Top-*-x86_64.AppImage)
