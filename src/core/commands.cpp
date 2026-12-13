@@ -2,6 +2,7 @@
 #include "core/cli.h"
 #include "core/json.h"
 #include "core/machine.h"
+#include "core/netchain/cli.h"
 #include "hx_version.h"
 
 namespace hx::cli {
@@ -52,6 +53,8 @@ constexpr Command kCommands[] = {
     {"update",
      "  update [--check]               check GitHub for a newer AppImage (--check) or install it in place", runUpdate},
     {"version", "  version                        HX-Top version and what machine it runs on", runVersion},
+    {"net", "  net chains [--pid N] [--interval-ms N]\n"
+            "                                 per-process proxy chains, proxy-over-proxy, storms, retrans", netchain::runNetCli},
 };
 
 } // namespace

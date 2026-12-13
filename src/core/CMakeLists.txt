@@ -41,6 +41,16 @@ add_library(hxcore STATIC
     storage_health/udisks_source.cpp storage_health/smartctl_source.cpp
     storage_health/cli.cpp storage_health/cli.h
     disk_map/disk_map.h disk_map/scan.cpp disk_map/layout.cpp
+    netchain/analyze.cpp netchain/analyze.h
+    netchain/cli.cpp netchain/cli.h
+    netchain/json.cpp netchain/json.h
+    netchain/mihomo.cpp netchain/mihomo.h
+    netchain/netlink.cpp netchain/netlink.h
+    netchain/nics.cpp netchain/nics.h
+    netchain/procmap.cpp netchain/procmap.h
+    netchain/warnings.cpp
+    netchain/sampler.cpp netchain/sampler.h
+    netchain/types.h
 )
 target_include_directories(hxcore PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(hxcore PUBLIC Qt6::Core Qt6::DBus Qt6::Network ${CMAKE_DL_LIBS})

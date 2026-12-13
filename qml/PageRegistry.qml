@@ -21,7 +21,7 @@ QtObject {
         { id: "memory", title: "内存", en: "MEMORY", kana: "メモリ", group: "devices", file: "pages/DevicePage.qml", badge: "memory" },
         { id: "gpu", title: "显卡", en: "GPU", kana: "グラフィックス", group: "devices", file: "pages/DevicePage.qml", badge: "gpu" },
         { id: "disk", title: "磁盘", en: "DISKS", kana: "ディスク", group: "devices", file: "pages/DevicePage.qml", badge: "disk" },
-        { id: "network", title: "网络", en: "NETWORK", kana: "ネットワーク", group: "devices", file: "pages/DevicePage.qml", badge: "network" },
+        { id: "network", title: "网络", en: "NETWORK", kana: "ネットワーク", group: "devices", file: "pages/NetworkPage.qml", badge: "network" },
         { id: "battery", title: "电池", en: "BATTERY", kana: "バッテリー", group: "devices", file: "pages/DevicePage.qml", badge: "battery" }
     ]
 

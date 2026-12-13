@@ -1,0 +1,72 @@
+#include "nics.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+
+#include <algorithm>
+
+namespace hx::netchain {
+namespace {
+
+quint64 readNum(const QString &path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed().toULongLong() : 0;
+}
+
+QString kindOf(const QDir &dev, const QString &name) {
+    if (name == QLatin1String("lo"))
+        return QStringLiteral("loopback");
+    if (QFile::exists(dev.filePath(QStringLiteral("tun_flags"))))
+        return QStringLiteral("tun");
+    if (QFile::exists(dev.filePath(QStringLiteral("wireless"))) ||
+        QFile::exists(dev.filePath(QStringLiteral("phy80211"))))
+        return QStringLiteral("wifi");
+    if (QFile::exists(dev.filePath(QStringLiteral("bridge"))))
+        return QStringLiteral("bridge");
+    if (QFileInfo(dev.filePath(QStringLiteral("device"))).exists())
+        return QStringLiteral("ethernet");
+    return QStringLiteral("virtual");
+}
+
+} // namespace
+
+QList<Nic> NicSampler::sample() {
+    const double dt = clock_.isValid() ? clock_.restart() / 1000.0 : (clock_.start(), 0.0);
+    QList<Nic> out;
+    const QDir net(QStringLiteral("/sys/class/net"));
+    QHash<QString, QPair<quint64, quint64>> cur;
+    for (const QString &name : net.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::System)) {
+        const QDir dev(net.filePath(name));
+        Nic n;
+        n.name = name;
+        n.kind = kindOf(dev, name);
+        QFile flags(dev.filePath(QStringLiteral("flags")));
+        if (flags.open(QIODevice::ReadOnly))
+            n.up = flags.readAll().trimmed().toUInt(nullptr, 16) & 0x1;
+        n.rxBytes = readNum(dev.filePath(QStringLiteral("statistics/rx_bytes")));
+        n.txBytes = readNum(dev.filePath(QStringLiteral("statistics/tx_bytes")));
+        cur.insert(name, {n.rxBytes, n.txBytes});
+        auto it = prev_.constFind(name);
+        if (dt > 0 && it != prev_.cend()) {
+            n.rxBps = double(n.rxBytes - std::min(n.rxBytes, it->first)) / dt;
+            n.txBps = double(n.txBytes - std::min(n.txBytes, it->second)) / dt;
+        }
+        out.push_back(n);
+    }
+    prev_ = std::move(cur);
+    // Real links first, then by traffic.
+    auto rank = [](const Nic &n) {
+        return n.kind == QLatin1String("wifi") || n.kind == QLatin1String("ethernet") ? 0
+               : n.kind == QLatin1String("tun")                                       ? 1
+                                                                                      : 2;
+    };
+    std::stable_sort(out.begin(), out.end(), [&](const Nic &a, const Nic &b) {
+        if (rank(a) != rank(b))
+            return rank(a) < rank(b);
+        return a.rxBytes + a.txBytes > b.rxBytes + b.txBytes;
+    });
+    return out;
+}
+
+} // namespace hx::netchain
