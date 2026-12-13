@@ -28,12 +28,13 @@ mod imp {
     use crate::ui::palette::Series;
     use crate::utils::settings::SETTINGS;
 
-    use super::{GRAPH_RADIUS, MAX_DATA_POINTS, monotone_tangents};
+    use super::{GRAPH_RADIUS, MAX_DATA_POINTS, fraction_ceiling, monotone_tangents};
 
     #[derive(Debug)]
     pub struct ResGraph {
         pub data_points: RefCell<VecDeque<f64>>,
         pub max_y: Cell<Option<f64>>,
+        pub fraction_scale: Cell<bool>,
         pub series: Cell<Series>,
     }
 
@@ -47,6 +48,7 @@ mod imp {
             Self {
                 data_points: RefCell::new(empty_deque),
                 max_y: Cell::new(Some(1.0)),
+                fraction_scale: Cell::new(false),
                 series: Cell::default(),
             }
         }
@@ -111,10 +113,14 @@ mod imp {
             }
             let shown = (SETTINGS.graph_data_points() as usize).clamp(2, data.len());
             let ys: Vec<f64> = data.range(data.len() - shown..).copied().collect();
-            let y_max = self.max_y.get().unwrap_or_else(|| {
-                let max = ys.iter().copied().fold(0.0, f64::max);
-                if max == 0.0 { f64::EPSILON } else { max }
-            });
+            let peak = ys.iter().copied().fold(0.0, f64::max);
+            let y_max = if self.fraction_scale.get() {
+                fraction_ceiling(peak)
+            } else {
+                self.max_y
+                    .get()
+                    .unwrap_or(if peak == 0.0 { f64::EPSILON } else { peak })
+            };
 
             let line = if obj.height() < 100 { 1.5 } else { 2.0 };
             let top = line;
@@ -183,6 +189,14 @@ fn hue_family(r: u8, g: u8, b: u8) -> Series {
     }
 }
 
+/// Top of a fraction graph: the smallest of 10, 25, 50 and 100 % that leaves the peak some headroom
+fn fraction_ceiling(peak: f64) -> f64 {
+    [0.1, 0.25, 0.5, 1.0]
+        .into_iter()
+        .find(|c| peak * 1.15 <= *c)
+        .unwrap_or(1.0)
+}
+
 /// Monotone cubic slopes (as d3 curveMonotoneX): smooth, and never overshoots the samples,
 /// so an idle 0 % stays on the floor and a full 100 % never leaves the plot
 fn monotone_tangents(p: &[(f64, f64)]) -> Vec<f64> {
@@ -233,6 +247,12 @@ impl ResGraph {
     pub fn set_locked_max_y(&self, y_max: Option<f64>) {
         let imp = self.imp();
         imp.max_y.set(y_max);
+        self.queue_draw_if_not_suspended();
+    }
+
+    /// Scale a 0..1 series to a fixed step above its peak instead of the full 100 %
+    pub fn set_fraction_scale(&self, on: bool) {
+        self.imp().fraction_scale.set(on);
         self.queue_draw_if_not_suspended();
     }
 
@@ -305,6 +325,17 @@ mod tests {
         assert_eq!(hue_family(0xe6, 0x61, 0x00), Series::Gold);
         assert_eq!(hue_family(0x34, 0xab, 0xaf), Series::Blue);
         assert_eq!(hue_family(0x26, 0xa2, 0x69), Series::Green);
+    }
+
+    #[test]
+    fn fraction_scale_fits_the_peak_with_headroom() {
+        assert_eq!(fraction_ceiling(0.0), 0.1);
+        assert_eq!(fraction_ceiling(0.08), 0.1);
+        assert_eq!(fraction_ceiling(0.12), 0.25);
+        assert_eq!(fraction_ceiling(0.4), 0.5);
+        assert_eq!(fraction_ceiling(0.45), 1.0);
+        assert_eq!(fraction_ceiling(0.9), 1.0);
+        assert_eq!(fraction_ceiling(1.0), 1.0);
     }
 
     #[test]

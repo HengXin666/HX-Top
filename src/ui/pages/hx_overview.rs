@@ -8,91 +8,19 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use gtk::glib;
 
-use crate::hx::format::bytes;
 use crate::hx::shares::{TOP_GROUPS, group_shares};
-use crate::ui::palette::{Rgb, Series};
+use crate::ui::palette::Series;
 use crate::ui::widgets::graph::ResGraph;
 
+use super::hx_overview_parts::{
+    Stats, card, draw_bar, draw_heat, legend_dot, rate, set_if_changed, size, used_of,
+};
 use super::hx_page::ResHxPage;
 use super::hx_render::{self, HxData};
 
 const TOP_PROBLEMS: usize = 4;
 /// A network interface stays listed this long after its last byte of traffic
 const NIC_QUIET: Duration = Duration::from_secs(30);
-const _: () = assert!(Series::ALL.len() >= TOP_GROUPS);
-
-/// Series color of the i-th memory group as cairo floats; past the top groups, None (drawn in the text color)
-fn group_rgb(i: usize) -> Option<(f64, f64, f64)> {
-    Series::ALL
-        .get(i)
-        .filter(|_| i < TOP_GROUPS)
-        .map(|s| unit(s.rgb(adw::StyleManager::default().is_dark())))
-}
-
-fn unit((r, g, b): Rgb) -> (f64, f64, f64) {
-    (
-        f64::from(r) / 255.0,
-        f64::from(g) / 255.0,
-        f64::from(b) / 255.0,
-    )
-}
-
-/// Rounded rectangle path
-fn rounded(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
-    let r = r.min(w / 2.0).min(h / 2.0);
-    let q = std::f64::consts::FRAC_PI_2;
-    cr.new_sub_path();
-    cr.arc(x + w - r, y + r, r, -q, 0.0);
-    cr.arc(x + w - r, y + h - r, r, 0.0, q);
-    cr.arc(x + r, y + h - r, r, q, 2.0 * q);
-    cr.arc(x + r, y + r, r, 2.0 * q, 3.0 * q);
-    cr.close_path();
-}
-
-/// The stat strip above the cards: one cell per headline number
-struct Stats {
-    cpu: gtk::Label,
-    mem: gtk::Label,
-    swap: gtk::Label,
-    procs: gtk::Label,
-    problems: gtk::Label,
-    problems_cell: gtk::Box,
-}
-
-impl Stats {
-    fn new(row: &gtk::Box) -> Self {
-        let cell = |caption: &str| {
-            let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
-            b.set_hexpand(true);
-            b.add_css_class("hx-stat");
-            let v = gtk::Label::new(Some("-"));
-            v.set_xalign(0.0);
-            v.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            v.add_css_class("hx-stat-value");
-            let c = gtk::Label::new(Some(caption));
-            c.set_xalign(0.0);
-            c.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            c.add_css_class("hx-label");
-            b.append(&v);
-            b.append(&c);
-            row.append(&b);
-            (b, v)
-        };
-        let (_, cpu) = cell("处理器");
-        let (_, mem) = cell("内存");
-        let (_, swap) = cell("交换");
-        let (_, procs) = cell("进程");
-        let (problems_cell, problems) = cell("需要处理");
-        Self {
-            cpu,
-            mem,
-            swap,
-            procs,
-            problems,
-            problems_cell,
-        }
-    }
-}
 
 /// One upstream refresh, reduced to what the overview shows
 #[derive(Default)]
@@ -157,55 +85,6 @@ pub struct Overview {
     pub more_button: gtk::Button,
 }
 
-/// A card with a small section label on the left and a meta value on the right of its header
-fn card(title: &str) -> (gtk::Box, gtk::Box, gtk::Label) {
-    let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    outer.add_css_class("card");
-    outer.add_css_class("hx-card");
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    body.set_margin_top(14);
-    body.set_margin_bottom(16);
-    body.set_margin_start(16);
-    body.set_margin_end(16);
-    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let heading = gtk::Label::new(Some(title));
-    heading.set_xalign(0.0);
-    heading.set_hexpand(true);
-    heading.add_css_class("hx-label");
-    let meta = gtk::Label::new(None);
-    meta.set_xalign(1.0);
-    meta.add_css_class("hx-meta");
-    header.append(&heading);
-    header.append(&meta);
-    body.append(&header);
-    outer.append(&body);
-    (outer, body, meta)
-}
-
-fn set_if_changed(label: &gtk::Label, text: &str) {
-    if label.text().as_str() != text {
-        label.set_text(text);
-    }
-}
-
-/// A size whose number and unit never wrap onto separate lines
-fn size(b: u64) -> String {
-    bytes(b).replace(' ', "\u{a0}")
-}
-
-/// "35 / 62 GB" when both sides share a unit, else "512 MB / 2.0 GB"
-fn used_of(used: u64, total: u64) -> String {
-    let (u, t) = (size(used), size(total));
-    match (u.split_once('\u{a0}'), t.split_once('\u{a0}')) {
-        (Some((un, uu)), Some((_, tu))) if uu == tu => format!("{un}\u{a0}/\u{a0}{t}"),
-        _ => format!("{u}\u{a0}/\u{a0}{t}"),
-    }
-}
-
-fn rate(v: f64) -> String {
-    format!("{}/s", size(v as u64))
-}
-
 impl Overview {
     pub fn new() -> Rc<Self> {
         let content = gtk::Box::new(gtk::Orientation::Vertical, 16);
@@ -219,13 +98,16 @@ impl Overview {
         let stats = Stats::new(&strip);
 
         let (cpu_card, cpu_body, cpu_meta) = card("处理器");
+        // only the collected span, stretched from the left edge, on a scale that fits the peak
         let cpu_graph = ResGraph::new();
-        cpu_graph.set_height_request(72);
-        cpu_graph.set_locked_max_y(Some(1.0));
+        cpu_graph.clear_data_points();
+        cpu_graph.set_fraction_scale(true);
+        cpu_graph.set_height_request(140);
+        cpu_graph.set_vexpand(true);
         cpu_graph.set_series(Series::Pink);
         cpu_graph.add_css_class("small-graph");
         let heat = gtk::DrawingArea::new();
-        heat.set_content_height(14);
+        heat.set_content_height(12);
         heat.set_tooltip_text(Some("每个逻辑核心一格, 越亮越忙"));
         cpu_body.append(&cpu_graph);
         cpu_body.append(&heat);
@@ -237,7 +119,6 @@ impl Overview {
         bar.set_margin_top(4);
         bar.set_margin_bottom(4);
         let legend = gtk::Grid::new();
-        legend.set_column_homogeneous(true);
         legend.set_column_spacing(24);
         legend.set_row_spacing(4);
         mem_body.append(&bar);
@@ -245,6 +126,8 @@ impl Overview {
 
         let row1 = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         row1.set_homogeneous(true);
+        // the rows keep their natural height; only the graph inside the CPU card grows to the row
+        row1.set_vexpand(false);
         row1.append(&cpu_card);
         row1.append(&mem_card);
 
@@ -257,6 +140,7 @@ impl Overview {
         net_list.append(&net_empty);
         let row2 = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         row2.set_homogeneous(true);
+        row2.set_vexpand(false);
         row2.append(&gpu_card);
         row2.append(&disk_card);
         row2.append(&net_card);
@@ -274,7 +158,7 @@ impl Overview {
         content.append(&problems);
 
         let clamp = adw::Clamp::builder()
-            .maximum_size(1200)
+            .maximum_size(1320)
             .tightening_threshold(900)
             .child(&content)
             .build();
@@ -285,65 +169,11 @@ impl Overview {
 
         let heat_values: Rc<RefCell<Vec<f64>>> = Rc::default();
         let values = heat_values.clone();
-        heat.set_draw_func(move |area, cr, w, h| {
-            let v = values.borrow();
-            if v.is_empty() {
-                return;
-            }
-            // HX-UI HeatCalendar: an idle core is a muted cell, a busy one mixes the accent from 25 % to 100 %
-            let (r, g, b) = unit(Series::Pink.rgb(adw::StyleManager::default().is_dark()));
-            let fg = area.color();
-            let gap = 3.0;
-            let cell = (f64::from(w) + gap) / v.len() as f64;
-            for (i, u) in v.iter().enumerate() {
-                let u = u.clamp(0.0, 1.0);
-                if u < 0.02 {
-                    cr.set_source_rgba(fg.red().into(), fg.green().into(), fg.blue().into(), 0.07);
-                } else {
-                    cr.set_source_rgba(r, g, b, 0.25 + 0.75 * u);
-                }
-                rounded(
-                    cr,
-                    i as f64 * cell,
-                    0.0,
-                    (cell - gap).max(1.0),
-                    f64::from(h),
-                    3.0,
-                );
-                let _ = cr.fill();
-            }
-        });
+        heat.set_draw_func(move |area, cr, w, h| draw_heat(area, cr, w, h, &values.borrow()));
 
         let bar_values: Rc<RefCell<Vec<f64>>> = Rc::default();
         let values = bar_values.clone();
-        bar.set_draw_func(move |area, cr, w, h| {
-            // a pill track; each group a segment, split by a hairline of the card color
-            let (w, h) = (f64::from(w), f64::from(h));
-            let fg = area.color();
-            rounded(cr, 0.0, 0.0, w, h, h / 2.0);
-            cr.clip();
-            cr.set_source_rgba(fg.red().into(), fg.green().into(), fg.blue().into(), 0.07);
-            let _ = cr.paint();
-            let mut x = 0.0;
-            for (i, frac) in values.borrow().iter().enumerate() {
-                let seg = frac * w;
-                if seg <= 0.0 {
-                    continue;
-                }
-                match group_rgb(i) {
-                    Some((r, g, b)) => cr.set_source_rgb(r, g, b),
-                    None => cr.set_source_rgba(
-                        fg.red().into(),
-                        fg.green().into(),
-                        fg.blue().into(),
-                        0.28,
-                    ),
-                }
-                cr.rectangle(x, 0.0, (seg - 2.0).max(1.0), h);
-                let _ = cr.fill();
-                x += seg;
-            }
-        });
+        bar.set_draw_func(move |area, cr, w, h| draw_bar(area, cr, w, h, &values.borrow()));
 
         Rc::new(Self {
             root,
@@ -385,17 +215,21 @@ impl Overview {
             n.set_ellipsize(gtk::pango::EllipsizeMode::End);
             n.set_tooltip_text(Some(name));
             n.add_css_class("hx-dim");
-            n.add_css_class("caption");
+            n.add_css_class("hx-device");
+            // a value too wide for the card wraps onto a second line rather than losing its end
             let v = gtk::Label::new(None);
             v.set_xalign(0.0);
-            v.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            v.set_wrap(true);
+            v.set_wrap_mode(gtk::pango::WrapMode::WordChar);
             v.add_css_class("hx-num");
+            v.add_css_class("hx-card-text");
             row.append(&n);
             row.append(&v);
             list.append(&row);
             (row, v)
         });
         set_if_changed(label, value);
+        label.set_visible(!value.is_empty());
         row.clone()
     }
 
@@ -452,12 +286,10 @@ impl Overview {
             if let (Some(used), Some(total)) = (g.used_vram, g.total_vram) {
                 parts.push(format!("显存 {}", used_of(used, total)));
             }
-            let value = if parts.is_empty() {
-                "-".to_string()
-            } else {
-                parts.join("  ")
-            };
-            self.line(&self.gpu_list, &format!("gpu|{}", g.name), &g.name, &value);
+            // a GPU whose driver reports neither usage nor memory shows just its name
+            let value = parts.join("  ");
+            let row = self.line(&self.gpu_list, &format!("gpu|{}", g.name), &g.name, &value);
+            row.set_tooltip_text(parts.is_empty().then_some("这块显卡的驱动不提供占用读数"));
         }
         for d in &tick.disks {
             let (r, w) = self.io_rates(&format!("disk|{}", d.name), d.a, d.b);
@@ -572,8 +404,8 @@ impl Overview {
                 p.source, p.recommendation
             )));
             row.set_tooltip_text(Some(&p.recommendation));
-            row.set_title_lines(1);
-            row.set_subtitle_lines(1);
+            row.set_title_lines(2);
+            row.set_subtitle_lines(2);
             self.problems.add(&row);
             rows.push(row);
         }
@@ -595,45 +427,21 @@ impl Overview {
         let mut labels = Vec::new();
         for (i, name) in names.iter().enumerate() {
             let item = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-            let dot = gtk::DrawingArea::new();
-            dot.set_content_width(8);
-            dot.set_content_height(8);
-            dot.set_valign(gtk::Align::Center);
-            dot.set_draw_func(move |area, cr, w, h| {
-                let fg = area.color();
-                match group_rgb(i) {
-                    Some((r, g, b)) => cr.set_source_rgb(r, g, b),
-                    None => cr.set_source_rgba(
-                        fg.red().into(),
-                        fg.green().into(),
-                        fg.blue().into(),
-                        0.28,
-                    ),
-                }
-                cr.arc(
-                    f64::from(w) / 2.0,
-                    f64::from(h) / 2.0,
-                    f64::from(w.min(h)) / 2.0,
-                    0.0,
-                    std::f64::consts::TAU,
-                );
-                let _ = cr.fill();
-            });
+            let dot = legend_dot(i);
             // the name gives way to the size; the full name is in the tooltip
             let name_label = gtk::Label::new(Some(name));
             name_label.set_xalign(0.0);
-            name_label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+            name_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
             name_label.set_hexpand(true);
-            name_label.add_css_class("caption");
+            name_label.add_css_class("hx-card-text");
             let label = gtk::Label::new(None);
             label.set_xalign(1.0);
-            label.add_css_class("caption");
+            label.add_css_class("hx-card-text");
             label.add_css_class("hx-num");
             item.append(&dot);
             item.append(&name_label);
             item.append(&label);
-            self.legend
-                .attach(&item, (i % 2) as i32, (i / 2) as i32, 1, 1);
+            self.legend.attach(&item, 0, i as i32, 1, 1);
             labels.push((item, label));
         }
         *self.legend_names.borrow_mut() = names.to_vec();
