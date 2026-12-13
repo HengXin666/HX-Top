@@ -15,7 +15,7 @@ permissions:
 jobs:
   appimage:
     runs-on: ubuntu-latest
-    # The AppImage needs a glibc no older than this image's; libadwaita 1.8 rules out older distros
+    # The AppImage needs a glibc no older than this image's (2.43); libadwaita 1.8 rules out older distros
     container: ubuntu:26.04
     steps:
       - name: Build dependencies

@@ -172,7 +172,7 @@ chmod +x ~/Apps/HX-Top-*-x86_64.AppImage
 
 之后它自己更新: 每天第一次启动时查一次 GitHub 上的最新 Release (菜单里的 "启动时检查更新" 可以关), 有新版本会问; 确认后下载, 核对大小, sha256 和文件格式, 原地替换这个文件 (路径和执行权限不变), 再问要不要重启. 菜单里的 "检查更新" 随时手动查; 命令行 `hx-top update --check` 只查, `hx-top update` 直接更新, 加 `--json` 输出 JSON. 文件里也嵌了 zsync 更新信息, AppImageUpdate 一类工具同样能更新它. Flatpak 和源码编译的版本不自己更新, 交给各自的包管理器
 
-发布构建在 Ubuntu 26.04 容器里做, 需要 glibc 不旧于它
+发布构建在 Ubuntu 26.04 容器里做, 需要 glibc 2.43 或更新
 
 自己打包:
 
