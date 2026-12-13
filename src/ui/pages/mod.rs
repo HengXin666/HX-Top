@@ -10,6 +10,7 @@ pub mod cpu;
 pub mod drive;
 pub mod gpu;
 pub mod hx_overview;
+pub mod hx_overview_parts;
 pub mod hx_page;
 pub mod hx_render;
 pub mod memory;

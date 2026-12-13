@@ -67,6 +67,16 @@ fn kind_hint(kind: ProblemKind) -> &'static str {
     }
 }
 
+/// Severity class (colors in style.css) and chip text per kind: crashes high, CPU and memory mid, duplicates low
+fn severity(kind: ProblemKind) -> (&'static str, &'static str) {
+    match kind {
+        ProblemKind::Crashes => ("hx-sev-high", "崩溃"),
+        ProblemKind::SustainedCpu => ("hx-sev-mid", "吃 CPU"),
+        ProblemKind::IdleHeavy => ("hx-sev-mid", "占内存"),
+        ProblemKind::Duplicate => ("hx-sev-low", "重复"),
+    }
+}
+
 pub fn render(page: &ResHxPage, data: Rc<HxData>) {
     page.set_latest(data.clone());
     match page.kind() {
@@ -168,6 +178,13 @@ pub(crate) fn problem_row(page: &ResHxPage, a: &Analysis, p: &Problem) -> adw::A
         .title_lines(2)
         .build();
     row.set_subtitle_lines(0);
+    let (class, text) = severity(p.kind);
+    row.add_css_class(class);
+    let chip = gtk::Label::new(Some(text));
+    chip.add_css_class("hx-chip");
+    chip.set_width_chars(7);
+    chip.set_valign(gtk::Align::Center);
+    row.add_prefix(&chip);
 
     if !p.end_pids.is_empty() {
         let label = match p.end_pids.len() {
@@ -211,11 +228,13 @@ fn shown_groups(a: &Analysis) -> Vec<&Group> {
 }
 
 fn group_subtitle(a: &Analysis, g: &Group) -> String {
-    let mut sub = vec![
-        g.workspace.display(),
-        format!("{} 个进程", g.pids.len()),
-        mem(g.rss_bytes, g.swap_bytes),
-    ];
+    let workspace = g.workspace.display();
+    let mut sub: Vec<String> = (workspace != "-")
+        .then_some(workspace)
+        .into_iter()
+        .collect();
+    sub.push(format!("{} 个进程", g.pids.len()));
+    sub.push(mem(g.rss_bytes, g.swap_bytes));
     sub.extend(ports_text(&a.group_ports(g)));
     esc(&sub.join(" · "))
 }

@@ -1,29 +1,301 @@
-progressbar.slim > trough, progressbar.slim > trough > progress {
-  min-height: 4px;
+/* HX design language on libadwaita; tokens and their sources in docs/design.md */
+@import url("resource:///com/hengxin666/HXTop/hx-tokens.css");
+
+:root {
+  --accent-bg-color: var(--hx-accent-bg);
+  --accent-fg-color: var(--hx-accent-fg);
+  --accent-color: var(--hx-accent);
+  --window-bg-color: var(--hx-window-bg);
+  --window-fg-color: var(--hx-window-fg);
+  --view-bg-color: var(--hx-window-bg);
+  --view-fg-color: var(--hx-window-fg);
+  --headerbar-bg-color: var(--hx-window-bg);
+  --headerbar-fg-color: var(--hx-window-fg);
+  --headerbar-shade-color: transparent;
+  --sidebar-bg-color: var(--hx-sidebar-bg);
+  --sidebar-fg-color: var(--hx-window-fg);
+  --sidebar-backdrop-color: var(--hx-sidebar-bg);
+  --sidebar-shade-color: transparent;
+  --card-bg-color: var(--hx-card-bg);
+  --card-fg-color: var(--hx-window-fg);
+  --card-shade-color: var(--hx-shadow);
+  --destructive-color: var(--hx-destructive);
+  --destructive-bg-color: var(--hx-destructive);
+  --success-color: var(--hx-success);
+  --warning-color: var(--hx-warning);
+  --error-color: var(--hx-destructive);
+
+  --hx-radius-sm: 8px;
+  --hx-radius-md: 12px;
+  --hx-radius-lg: 18px;
+  --hx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* a sans with tabular figures for Latin, a CJK sans for Han; the system font may be a Latin monospace */
+window {
+  font-family: "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+}
+
+/* surfaces: thin border plus the blog's small shadow instead of adwaita's shade */
+.card,
+.boxed-list,
+list.boxed-list {
+  background-color: var(--hx-card-bg);
+  border-radius: var(--hx-radius-md);
+  box-shadow: 0 0 0 1px var(--hx-border), 0 2px 8px var(--hx-shadow);
+}
+
+.hx-card {
+  border-radius: var(--hx-radius-lg);
+}
+
+.boxed-list > row,
+list.boxed-list > row {
+  transition: background-color 150ms var(--hx-ease);
+}
+
+.boxed-list > row:not(:last-child),
+list.boxed-list > row:not(:last-child) {
+  border-bottom: 1px solid var(--hx-border);
+}
+
+headerbar {
+  box-shadow: none;
+}
+
+headerbar .title {
+  font-weight: 650;
+}
+
+/* sidebar: soft accent fill and a short accent bar on the selected item, as in DeskLyrics NavItem */
+.navigation-sidebar {
+  background-color: transparent;
+  padding: 4px 0;
+}
+
+.navigation-sidebar > row {
+  margin: 1px 8px;
+  border-radius: var(--hx-radius-sm);
+  transition: background-color 150ms var(--hx-ease), color 150ms var(--hx-ease), box-shadow 150ms var(--hx-ease);
+}
+
+.navigation-sidebar > row:hover {
+  background-color: var(--hx-surface-1);
+}
+
+.navigation-sidebar > row:selected,
+.navigation-sidebar > row:selected:hover {
+  background-color: var(--hx-accent-soft);
+  color: var(--hx-accent);
+  box-shadow: inset 3px 0 var(--hx-accent);
+}
+
+.sidebar-item .subtitle,
+.sidebar-item .caption {
+  color: var(--hx-text-faint);
+}
+
+/* buttons */
+button {
+  border-radius: var(--hx-radius-sm);
+  transition: background-color 150ms var(--hx-ease), color 150ms var(--hx-ease), box-shadow 150ms var(--hx-ease);
+}
+
+button.destructive-action {
+  background-color: color-mix(in srgb, var(--hx-destructive) 12%, transparent);
+  color: var(--hx-destructive);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hx-destructive) 30%, transparent);
+}
+
+button.destructive-action:hover {
+  background-color: color-mix(in srgb, var(--hx-destructive) 20%, transparent);
+}
+
+/* in list rows the end buttons stay quiet until hovered, so a long list is not a wall of red */
+row button.destructive-action {
+  background-color: transparent;
+  color: var(--hx-text-dim);
+  box-shadow: inset 0 0 0 1px var(--hx-border-strong);
+}
+
+row button.destructive-action:hover {
+  background-color: color-mix(in srgb, var(--hx-destructive) 14%, transparent);
+  color: var(--hx-destructive);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hx-destructive) 40%, transparent);
+}
+
+button.hx-link {
+  color: var(--hx-accent);
+  padding: 2px 8px;
+  min-height: 0;
+}
+
+/* type: 12 px faint section labels, 13 px body in cards, tabular figures on numbers only */
+.hx-label {
+  font-size: 12px;
+  color: var(--hx-text-faint);
+}
+
+.hx-meta {
+  font-feature-settings: "tnum";
+  font-size: 12px;
+  color: var(--hx-text-faint);
+}
+
+.hx-num {
+  font-feature-settings: "tnum";
+}
+
+.hx-card-text {
+  font-size: 13px;
+}
+
+.hx-device {
+  font-size: 12px;
+}
+
+.hx-dim {
+  color: var(--hx-text-dim);
+}
+
+/* overview stat strip: cells split by 1px lines, first value in the accent, as the blog's anime stats */
+.hx-stats {
+  background-color: var(--hx-border);
+  border-radius: var(--hx-radius-md);
+  box-shadow: 0 0 0 1px var(--hx-border), 0 2px 8px var(--hx-shadow);
+}
+
+.hx-stat {
+  background-color: var(--hx-card-bg);
+  padding: 10px 16px;
+}
+
+.hx-stat:first-child {
+  border-top-left-radius: var(--hx-radius-md);
+  border-bottom-left-radius: var(--hx-radius-md);
+}
+
+.hx-stat:last-child {
+  border-top-right-radius: var(--hx-radius-md);
+  border-bottom-right-radius: var(--hx-radius-md);
+}
+
+.hx-stat-value {
+  font-feature-settings: "tnum";
+  font-weight: 600;
+  font-size: 24px;
+}
+
+.hx-stat:first-child .hx-stat-value {
+  color: var(--hx-accent);
+}
+
+.hx-stat.hx-alert .hx-stat-value {
+  color: var(--hx-warning);
+}
+
+/* graphs: transparent plot on a faint well */
+.graph,
+.small-graph {
+  background-color: var(--hx-surface-1);
+  border-radius: 10px;
+}
+
+/* problems: severity as a colored chip and a left bar on the row */
+.hx-chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+
+.hx-sev-high .hx-chip {
+  color: var(--hx-destructive);
+  background-color: color-mix(in srgb, var(--hx-destructive) 14%, transparent);
+}
+
+.hx-sev-mid .hx-chip {
+  color: var(--hx-warning);
+  background-color: color-mix(in srgb, var(--hx-warning) 16%, transparent);
+}
+
+.hx-sev-low .hx-chip {
+  color: var(--hx-info);
+  background-color: color-mix(in srgb, var(--hx-info) 14%, transparent);
+}
+
+row.hx-sev-high {
+  box-shadow: inset 3px 0 var(--hx-destructive);
+}
+
+row.hx-sev-mid {
+  box-shadow: inset 3px 0 var(--hx-warning);
+}
+
+row.hx-sev-low {
+  box-shadow: inset 3px 0 var(--hx-info);
+}
+
+row.hx-sev-high .subtitle,
+row.hx-sev-mid .subtitle,
+row.hx-sev-low .subtitle {
+  color: var(--hx-text-dim);
+}
+
+preferencesgroup > box > box > box > label.heading {
+  font-weight: 650;
+}
+
+/* process and app tables */
 .resources-columnview {
-  background-color: @window_bg_color;
+  background-color: var(--hx-window-bg);
+}
+
+columnview > header > row > cell {
+  color: var(--hx-text-faint);
+  font-size: 87%;
+  border-bottom: 1px solid var(--hx-border);
+  box-shadow: none;
+}
+
+columnview > listview > row {
+  border-radius: var(--hx-radius-sm);
+  transition: background-color 150ms var(--hx-ease);
+}
+
+columnview > listview > row:hover {
+  background-color: var(--hx-surface-1);
+}
+
+columnview > listview > row:selected {
+  background-color: var(--hx-accent-soft);
+}
+
+progressbar.slim > trough,
+progressbar.slim > trough > progress {
+  min-height: 4px;
+  border-radius: 999px;
+}
+
+progressbar > trough {
+  background-color: var(--hx-surface-2);
+}
+
+progressbar > trough > progress {
+  background-color: var(--hx-accent-bg);
 }
 
 .bubble {
-  background-color: alpha(currentColor, 0.08);
+  background-color: var(--hx-surface-2);
   min-width: 32px;
   min-height: 32px;
   border-radius: 50%;
 }
 
 .big-bubble {
-  background-color: alpha(currentColor, 0.08);
+  background-color: var(--hx-surface-2);
   min-width: 128px;
   min-height: 128px;
   border-radius: 50%;
-}
-
-.small-graph {
-  border-radius: 4px;
-}
-
-.graph {
-  border-radius: 8px;
 }
