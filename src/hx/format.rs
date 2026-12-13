@@ -39,3 +39,42 @@ mod tests {
         assert_eq!(duration(3.0 * 3600.0 + 120.0), "3 小时 2 分");
     }
 }
+
+/// CPU time in cores: `pct` is percent of one core (120 → "1.2 核")
+pub fn cores(pct: f64) -> String {
+    let c = pct / 100.0;
+    if c >= 9.95 {
+        format!("{c:.0} 核")
+    } else if c >= 0.095 {
+        format!("{c:.1} 核")
+    } else if c >= 0.005 {
+        format!("{c:.2} 核")
+    } else {
+        "0 核".to_string()
+    }
+}
+
+/// Hours and minutes, for battery time left ("2 时 05 分", "38 分")
+pub fn hours_min(h: f64) -> String {
+    let m = (h * 60.0).round() as i64;
+    if m >= 60 {
+        format!("{} 时 {:02} 分", m / 60, m % 60)
+    } else {
+        format!("{m} 分")
+    }
+}
+
+#[cfg(test)]
+mod value_tests {
+    use super::*;
+
+    #[test]
+    fn cores_and_hours() {
+        assert_eq!(cores(120.0), "1.2 核");
+        assert_eq!(cores(4.0), "0.04 核");
+        assert_eq!(cores(0.1), "0 核");
+        assert_eq!(cores(1800.0), "18 核");
+        assert_eq!(hours_min(2.09), "2 时 05 分");
+        assert_eq!(hours_min(0.5), "30 分");
+    }
+}

@@ -49,7 +49,7 @@ pub fn group_row(ctx: &Rc<Ctx>, a: &Analysis, groups: &[&Group], name: &str) -> 
     ports.dedup();
     sub.extend(crate::hx::procs_model::ports_text(&ports));
     let cpu: f64 = groups.iter().map(|g| g.cpu_percent).sum();
-    sub.push(format!("CPU {cpu:.1}%"));
+    sub.push(format!("CPU {}", crate::hx::format::cores(cpu)));
     main.append(&kit::elabel(&sub.join(" · "), &["s"]));
     r.append(&main);
     let mem: u64 = groups.iter().map(|g| g.rss_bytes + g.swap_bytes).sum();

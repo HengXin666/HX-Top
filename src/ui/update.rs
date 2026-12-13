@@ -49,7 +49,7 @@ pub fn check_now(ctx: &Rc<Ctx>) {
                 let body = format!("当前 {} (最新发布 {latest})", c.current);
                 dialogs::message(&ctx, Mood::Happy, KICK, "已是最新版本", &body);
             }
-            Ok(Err(e)) => dialogs::message(&ctx, Mood::Worried, KICK, "检查更新失败", &e),
+            Ok(Err(e)) => dialogs::message(&ctx, Mood::Annoyed, KICK, "检查更新失败", &e),
             Err(_) => dialogs::message(
                 &ctx,
                 Mood::Worried,
@@ -279,8 +279,8 @@ fn download(ctx: &Rc<Ctx>, release: Release, path: PathBuf) {
         p.dialog.close();
         match result {
             Ok(Ok(())) => done_dialog(&ctx, &release, path),
-            Ok(Err(e)) => dialogs::message(&ctx, Mood::Worried, KICK, "更新失败", &e),
-            Err(_) => dialogs::message(&ctx, Mood::Worried, KICK, "更新失败", "下载线程意外退出"),
+            Ok(Err(e)) => dialogs::message(&ctx, Mood::Annoyed, KICK, "更新失败", &e),
+            Err(_) => dialogs::message(&ctx, Mood::Annoyed, KICK, "更新失败", "下载线程意外退出"),
         }
     });
 }
@@ -317,7 +317,7 @@ fn done_dialog(ctx: &Rc<Ctx>, release: &Release, path: PathBuf) {
                     app.quit();
                 }
             }
-            Err(e) => dialogs::message(&c, Mood::Worried, KICK, "重启失败", &e.to_string()),
+            Err(e) => dialogs::message(&c, Mood::Annoyed, KICK, "重启失败", &e.to_string()),
         }
     });
 }

@@ -1,4 +1,4 @@
-//! Dialogs drawn on the window: a scrim, an 18 px card and Topi peeking over its top edge; plus toasts
+//! Dialogs drawn on the window: a scrim, an 18 px card and the mascot peeking over its top edge; plus toasts
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -10,7 +10,7 @@ use crate::hx::Analysis;
 use crate::hx::format::bytes;
 use crate::hx::kill::{self, Target};
 use crate::ui::kit::{self, Glyph, hbox, label, vbox};
-use crate::ui::mascot::{Crop, Mood, Topi};
+use crate::ui::mascot::{Crop, Mascot, Mood};
 use crate::ui::model::Ctx;
 
 thread_local! {
@@ -49,7 +49,7 @@ pub fn close_top(ctx: &Ctx) -> bool {
     }
 }
 
-/// Open a dialog of `width` px with Topi in `mood`; fill `body` and `acts`, then it is shown
+/// Open a dialog of `width` px with the mascot in `mood`; fill `body` and `acts`, then it is shown
 pub fn open(ctx: &Ctx, mood: Mood, width: i32, kick: &str, title: &str, sub: &str) -> Rc<Dialog> {
     let layer = gtk::Overlay::new();
     let scrim = hbox(0, &["scrim"]);
@@ -79,7 +79,7 @@ pub fn open(ctx: &Ctx, mood: Mood, width: i32, kick: &str, title: &str, sub: &st
     acts.set_margin_top(18);
     card.append(&acts);
     holder.set_child(Some(&card));
-    let peek = Topi::new(mood, Crop::Peek, 112);
+    let peek = Mascot::new(mood, Crop::Peek, 112);
     peek.image.set_halign(gtk::Align::Start);
     peek.image.set_valign(gtk::Align::Start);
     peek.image.set_margin_start(26);
@@ -167,7 +167,12 @@ pub fn confirm_kill(ctx: &Rc<Ctx>, a: &Analysis, pids: &[i32], why: &str) {
     } else {
         format!("结束这 {} 个进程?", ok.len())
     };
-    let d = open(ctx, Mood::Worried, 500, "CONFIRM · かくにん", &title, &sub);
+    let mood = if items.iter().all(|i| i.refused.is_some()) {
+        Mood::Annoyed
+    } else {
+        Mood::Worried
+    };
+    let d = open(ctx, mood, 500, "CONFIRM · かくにん", &title, &sub);
     let list = vbox(0, &["klist"]);
     let shown = items.len().min(8);
     for (i, it) in items.iter().take(shown).enumerate() {
@@ -257,7 +262,7 @@ pub fn about(ctx: &Rc<Ctx>) {
     let facts = vbox(0, &["klist"]);
     for (i, (k, v)) in [
         ("作者", "HengXin666"),
-        ("看板娘", "Topi · トピ"),
+        ("看板娘", "HXLoLi 博客的看板娘"),
         ("许可", "GPL-3.0-or-later"),
         ("来历", "nokyan/resources 的分支, 界面全部重写"),
     ]

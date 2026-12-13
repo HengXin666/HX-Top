@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::Page;
 use super::device::{DevicePage, Item, Spec, Stat, stat};
 use super::overview::{rate, split};
-use crate::hx::format::bytes;
+use crate::hx::format::{bytes, cores, hours_min};
 use crate::hx::shares::group_label;
 use crate::ui::chart::{self, Line};
 use crate::ui::model::Ctx;
@@ -27,7 +27,7 @@ fn cpu() -> Spec {
         legend: &[],
         axis: "每秒一个点 · 纵轴 0–100%",
         list_title: "最忙的进程",
-        list_desc: "按 CPU 排序, 几秒更新一次",
+        list_desc: "按占用的核排序, 1 核 = 一个线程跑满",
         names: |m| m.dev.cpu.iter().map(|c| c.name.clone()).collect(),
         desc: |m, _| {
             let c = m.dev.cpu.as_ref().expect("named");
@@ -37,19 +37,22 @@ fn cpu() -> Spec {
         big: |m, _| {
             let c = m.dev.cpu.as_ref().expect("named");
             let h = &m.hist;
+            let n = c.threads.len().max(1) as f64;
             (
-                format!("{:.0}%", c.total * 100.0),
+                format!("{:.1} / {} 核", c.total * n, c.threads.len()),
                 format!(
-                    "使用率 · 峰值 <span foreground=\"{}\">{:.0}%</span> · 平均 {:.0}%",
+                    "在忙的核 · 峰值 <span foreground=\"{}\">{:.1} 核</span> · 平均 {:.1} 核 · 占 {:.0}%",
                     pink(),
-                    chart::peak(h, "cpu"),
-                    chart::mean(h, "cpu")
+                    chart::peak(h, "cpu") / 100.0 * n,
+                    chart::mean(h, "cpu") / 100.0 * n,
+                    c.total * 100.0
                 ),
             )
         },
         stats: |m, _| {
             let c = m.dev.cpu.as_ref().expect("named");
-            let busiest = c.threads.iter().copied().fold(0.0, f64::max);
+            let full = c.threads.iter().filter(|t| **t > 0.9).count();
+            let idle = c.threads.iter().filter(|t| **t < 0.05).count();
             let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
             let l: Vec<&str> = load.split_whitespace().take(3).collect();
             vec![
@@ -61,10 +64,10 @@ fn cpu() -> Spec {
                 ),
                 stat("温度", opt(c.temp, |t| format!("{t:.0}")), "°C", "封装温度"),
                 stat(
-                    "最忙的线程",
-                    format!("{:.0}", busiest * 100.0),
-                    "%",
-                    format!("共 {} 线程", c.threads.len()),
+                    "满载线程",
+                    full.to_string(),
+                    format!(" / {}", c.threads.len()),
+                    format!("{idle} 个几乎闲着"),
                 ),
                 stat(
                     "负载",
@@ -118,7 +121,7 @@ fn cpu() -> Spec {
                             |r| r.title.to_string(),
                         ),
                         sub: at.source.display(),
-                        value: format!("{cpu:.1}%"),
+                        value: cores(cpu),
                         frac: cpu / top,
                     }
                 })
@@ -151,13 +154,14 @@ fn memory() -> Spec {
         lines: |_, _| (vec![Line::second("swap"), Line::main("mem")], Some(100.0)),
         big: |m, _| {
             let x = m.dev.mem.expect("named");
+            let peak = chart::peak(&m.hist, "mem") / 100.0 * x.total as f64;
             (
-                format!("{:.0}%", x.used() as f64 / x.total.max(1) as f64 * 100.0),
+                format!("{} / {}", bytes(x.used()), bytes(x.total)),
                 format!(
-                    "已用 {} · 峰值 <span foreground=\"{}\">{:.0}%</span>",
-                    bytes(x.used()),
+                    "已用 · 还能用 {} · 峰值 <span foreground=\"{}\">{}</span>",
+                    bytes(x.avail),
                     pink(),
-                    chart::peak(&m.hist, "mem")
+                    bytes(peak as u64)
                 ),
             )
         },
@@ -171,19 +175,18 @@ fn memory() -> Spec {
                 "交换",
                 s,
                 format!(" / {}", bytes(x.swap_total)),
-                format!("占 {swap_pct:.0}%"),
+                format!("剩 {}", bytes(x.swap_free)),
             );
             sw.bad = swap_pct > 50.0;
             vec![
                 stat("已用", u, format!(" / {}", bytes(x.total)), "不含缓存"),
                 stat("可用", a, format!(" {au}"), "含可回收的缓存"),
                 sw,
-                stat(
-                    "交换峰值",
-                    format!("{:.0}", chart::peak(&m.hist, "swap")),
-                    "%",
-                    "84 秒内",
-                ),
+                {
+                    let peak = chart::peak(&m.hist, "swap") / 100.0 * x.swap_total as f64;
+                    let (v, u) = split(&bytes(peak as u64));
+                    stat("交换峰值", v, format!(" {u}"), "84 秒内")
+                },
                 stat(
                     "来源",
                     m.hx.as_ref()
@@ -236,7 +239,7 @@ fn gpu() -> Spec {
         id: "gpu",
         kick: "GPU · グラフィックス",
         title: "显卡",
-        legend: &[("a", "使用率"), ("n", "显存")],
+        legend: &[("a", "使用率 %"), ("n", "显存 %")],
         axis: "每秒一个点 · 纵轴 0–100%",
         list_title: "各项占用",
         list_desc: "驱动给出的数字",
@@ -263,16 +266,31 @@ fn gpu() -> Spec {
         },
         big: |m, i| {
             let g = &m.dev.gpus[i];
-            let k = format!("gpu:{}", g.id);
-            (
-                opt(g.usage, |u| format!("{:.0}%", u * 100.0)),
-                format!(
-                    "使用率 · 峰值 <span foreground=\"{}\">{:.0}%</span> · 平均 {:.0}%",
-                    pink(),
-                    chart::peak(&m.hist, &k),
-                    chart::mean(&m.hist, &k)
+            let busy = opt(g.usage, |u| format!("使用率 {:.0}%", u * 100.0));
+            let mut extra = Vec::new();
+            if let Some(p) = g.power {
+                extra.push(format!("{p:.0} W"));
+            }
+            if let Some(c) = g.clock {
+                extra.push(format!("{:.0} MHz", c / 1e6));
+            }
+            if let Some(t) = g.temp {
+                extra.push(format!("{t:.0}°C"));
+            }
+            match (g.vram_used, g.vram_total) {
+                (Some(u), Some(t)) => (
+                    format!("{} / {}", bytes(u), bytes(t)),
+                    format!(
+                        "显存 · <span foreground=\"{}\">{}</span> · {busy}",
+                        pink(),
+                        extra.join(" · ")
+                    ),
                 ),
-            )
+                _ => (
+                    extra.first().cloned().unwrap_or_else(|| "—".into()),
+                    format!("{} · {busy}", extra.join(" · ")),
+                ),
+            }
         },
         stats: |m, i| {
             let g = &m.dev.gpus[i];
@@ -285,7 +303,7 @@ fn gpu() -> Spec {
                         "显存",
                         v,
                         format!(" / {}", bytes(t)),
-                        format!("占 {:.0}%", u as f64 / t.max(1) as f64 * 100.0),
+                        format!("剩 {}", bytes(t.saturating_sub(u))),
                     )
                 }
                 _ => stat("显存", "—", "", "驱动没有给出"),
@@ -312,48 +330,60 @@ fn gpu() -> Spec {
                 ),
                 stat(
                     "视频编码",
-                    opt(g.encode, |e| format!("{:.0}", e * 100.0)),
-                    "%",
-                    if g.encode.unwrap_or(0.0) > 0.0 {
-                        "在用"
-                    } else {
-                        "闲着"
+                    match g.encode {
+                        Some(e) if e > 0.0 => "在用",
+                        Some(_) => "闲着",
+                        None => "—",
                     },
+                    "",
+                    opt(g.encode, |e| format!("引擎占用 {:.0}%", e * 100.0)),
                 ),
                 stat(
                     "视频解码",
-                    opt(g.decode, |e| format!("{:.0}", e * 100.0)),
-                    "%",
-                    if g.decode.unwrap_or(0.0) > 0.0 {
-                        "在用"
-                    } else {
-                        "闲着"
+                    match g.decode {
+                        Some(e) if e > 0.0 => "在用",
+                        Some(_) => "闲着",
+                        None => "—",
                     },
+                    "",
+                    opt(g.decode, |e| format!("引擎占用 {:.0}%", e * 100.0)),
                 ),
             ]
         },
         items: |m, i| {
             let g = &m.dev.gpus[i];
-            let mut out = vec![Item {
-                name: "使用率".into(),
-                sub: "图形和计算".into(),
-                value: opt(g.usage, |u| format!("{:.0}%", u * 100.0)),
-                frac: g.usage.unwrap_or(0.0),
-            }];
+            let mut out = Vec::new();
             if let (Some(u), Some(t)) = (g.vram_used, g.vram_total) {
                 out.push(Item {
                     name: "显存".into(),
-                    sub: format!("共 {}", bytes(t)),
+                    sub: format!("共 {} · 剩 {}", bytes(t), bytes(t.saturating_sub(u))),
                     value: bytes(u),
                     frac: u as f64 / t.max(1) as f64,
                 });
             }
+            if let Some(p) = g.power {
+                let pk = chart::peak(&m.hist, &format!("gpow:{}", g.id))
+                    .max(p)
+                    .max(1.0);
+                out.push(Item {
+                    name: "功耗".into(),
+                    sub: format!("84 秒内最高 {pk:.0} W"),
+                    value: format!("{p:.1} W"),
+                    frac: p / pk,
+                });
+            }
+            out.push(Item {
+                name: "使用率".into(),
+                sub: opt(g.clock, |c| format!("图形和计算 · 核心 {:.0} MHz", c / 1e6)),
+                value: opt(g.usage, |u| format!("{:.0}%", u * 100.0)),
+                frac: g.usage.unwrap_or(0.0),
+            });
             for (n, v) in [("视频编码", g.encode), ("视频解码", g.decode)] {
                 if let Some(v) = v {
                     out.push(Item {
                         name: n.into(),
                         sub: "媒体引擎".into(),
-                        value: format!("{:.0}%", v * 100.0),
+                        value: if v > 0.0 { "在用" } else { "闲着" }.into(),
                         frac: v,
                     });
                 }
@@ -390,13 +420,20 @@ fn disk() -> Spec {
         },
         big: |m, i| {
             let d = &m.dev.disks[i];
+            let free: u64 = m
+                .dev
+                .fs
+                .iter()
+                .filter(|f| f.device.contains(&d.id))
+                .map(|f| f.avail)
+                .sum();
             (
-                opt(d.busy, |b| format!("{:.0}%", b * 100.0)),
+                format!("读 {} · 写 {}", rate(d.a), rate(d.b)),
                 format!(
-                    "忙碌 · 读 <span foreground=\"{}\">{}</span> · 写 {}",
+                    "现在的读写 · 剩 <span foreground=\"{}\">{}</span>{}",
                     pink(),
-                    rate(d.a),
-                    rate(d.b)
+                    bytes(free),
+                    opt(d.busy, |b| format!(" · 忙碌 {:.0}% 的时间", b * 100.0))
                 ),
             )
         },
@@ -431,12 +468,16 @@ fn disk() -> Spec {
                         rate(chart::peak(&m.hist, &format!("dw:{}", d.id)))
                     ),
                 ),
-                stat(
-                    "忙碌",
-                    opt(d.busy, |b| format!("{:.0}", b * 100.0)),
-                    "%",
-                    "有请求在处理的时间",
-                ),
+                {
+                    let free: u64 = fs.iter().map(|f| f.avail).sum();
+                    let (v, u) = split(&bytes(free));
+                    stat(
+                        "剩余",
+                        v,
+                        format!(" {u}"),
+                        opt(d.busy, |b| format!("忙碌 {:.0}% 的时间", b * 100.0)),
+                    )
+                },
                 stat(
                     "已用",
                     split(&bytes(used)).0,
@@ -581,7 +622,7 @@ fn battery() -> Spec {
         kick: "BATTERY · バッテリー",
         title: "电池",
         legend: &[],
-        axis: "每秒一个点 · 纵轴 0–100%",
+        axis: "每秒一个点 · 纵轴 电量 0–100%",
         list_title: "状态",
         list_desc: "电源管理给出的数字",
         names: |m| m.dev.bats.iter().map(|b| b.name.clone()).collect(),
@@ -597,35 +638,60 @@ fn battery() -> Spec {
         },
         big: |m, i| {
             let b = &m.dev.bats[i];
-            (
-                opt(b.charge, |c| format!("{:.0}%", c * 100.0)),
-                format!("电量 · {}", b.state),
-            )
+            let left = time_left(b).map_or(String::new(), |t| format!(" · {t}"));
+            match (b.energy, b.energy_full) {
+                (Some(e), Some(f)) => (
+                    format!("{e:.1} / {f:.1} Wh"),
+                    format!(
+                        "剩余电量 · <span foreground=\"{}\">{}</span>{left} · {}",
+                        pink(),
+                        opt(b.power, |p| format!("{p:.1} W")),
+                        opt(b.charge, |c| format!("{:.0}%", c * 100.0))
+                    ),
+                ),
+                _ => (
+                    opt(b.charge, |c| format!("{:.0}%", c * 100.0)),
+                    format!("电量 · {}{left}", b.state),
+                ),
+            }
         },
         stats: |m, i| {
             let b = &m.dev.bats[i];
             let rows: Vec<Stat> = vec![
                 stat(
-                    "电量",
-                    opt(b.charge, |c| format!("{:.0}", c * 100.0)),
-                    "%",
-                    b.state.clone(),
+                    "剩余",
+                    opt(b.energy, |e| format!("{e:.1}")),
+                    format!(" / {} Wh", opt(b.energy_full, |f| format!("{f:.1}"))),
+                    opt(b.charge, |c| format!("{} · {:.0}%", b.state, c * 100.0)),
+                ),
+                stat(
+                    if b.charging {
+                        "充满还要"
+                    } else {
+                        "还能用"
+                    },
+                    time_left(b).unwrap_or_else(|| "—".into()),
+                    "",
+                    "按现在的功率估算",
                 ),
                 stat(
                     "功率",
                     opt(b.power, |p| format!("{p:.1}")),
                     " W",
-                    if b.charging { "在充电" } else { "在放电" },
+                    match (b.charging, b.power) {
+                        (_, Some(p)) if p < 0.1 => "没有充放电",
+                        (true, _) => "在充电",
+                        (false, _) => "在放电",
+                    },
                 ),
                 stat(
-                    "健康",
-                    opt(b.health, |h| format!("{:.0}", h * 100.0)),
-                    "%",
-                    "相对设计容量",
+                    "满电容量",
+                    opt(b.energy_full, |f| format!("{f:.1}")),
+                    " Wh",
+                    opt(b.health, |h| format!("设计容量的 {:.0}%", h * 100.0)),
                 ),
                 stat("接电", if b.charging { "是" } else { "否" }, "", ""),
                 stat("电池", m.dev.bats.len().to_string(), " 块", ""),
-                stat("采集", "1", " 秒", "后台降频"),
             ];
             rows
         },
@@ -633,21 +699,33 @@ fn battery() -> Spec {
             let b = &m.dev.bats[i];
             vec![
                 Item {
-                    name: "电量".into(),
-                    sub: b.state.clone(),
-                    value: opt(b.charge, |c| format!("{:.0}%", c * 100.0)),
+                    name: "剩余电量".into(),
+                    sub: opt(b.charge, |c| format!("{} · {:.0}%", b.state, c * 100.0)),
+                    value: opt(b.energy, |e| format!("{e:.1} Wh")),
                     frac: b.charge.unwrap_or(0.0),
                 },
                 Item {
-                    name: "健康".into(),
-                    sub: "相对设计容量".into(),
-                    value: opt(b.health, |h| format!("{:.0}%", h * 100.0)),
+                    name: "满电容量".into(),
+                    sub: opt(b.health, |h| format!("设计容量的 {:.0}%", h * 100.0)),
+                    value: opt(b.energy_full, |f| format!("{f:.1} Wh")),
                     frac: b.health.unwrap_or(0.0),
                 },
             ]
         },
         info: |m, i| m.dev.bats[i].info.clone(),
     }
+}
+
+/// Time to empty while discharging, or to full while charging, at the current power draw
+pub fn time_left(b: &crate::hx::devices::BatSample) -> Option<String> {
+    let p = b.power.filter(|p| *p > 0.1)?;
+    let e = b.energy?;
+    let h = if b.charging {
+        (b.energy_full? - e).max(0.0) / p
+    } else {
+        e / p
+    };
+    (h > 0.0 && h < 48.0).then(|| hours_min(h))
 }
 
 /// Every page in nav order

@@ -42,12 +42,12 @@ HX-Top 从 [Resources](https://github.com/nokyan/resources) 分出来, 只沿用
 
 同样的数据也有 JSON 命令行, Agent 不用开界面就能查 "这个端口是谁占的", "我起的东西还剩哪些没关"
 
-<p align="center"><img src="docs/screenshots/ui-v7/overview-dark.jpg" alt="总览: 看板娘 Topi 说现在怎么样, 处理器和显卡曲线, 内存交换显卡磁盘温度网络, 需要处理, 占用最多" width="88%"></p>
-<p align="center"><sub>总览 (默认首页): 看板娘 Topi 的表情跟着最糟的状态走, 下面是实时曲线, 需要处理的问题和占用最多的来源</sub></p>
+<p align="center"><img src="docs/screenshots/ui-v7/overview-dark.jpg" alt="总览: 看板娘说现在怎么样, 处理器和显卡曲线, 内存交换显卡磁盘温度网络, 需要处理, 占用最多" width="88%"></p>
+<p align="center"><sub>总览 (默认首页): 看板娘的表情跟着最糟的状态走, 下面是实时曲线, 需要处理的问题和占用最多的来源</sub></p>
 
 ## 截图
 
-界面是 HX-Top 自己的 v7 "HXLoLi sheet" 设计: 点阵底, 左边资料卡式侧栏, 内容在一张圆角纸面上, 粉色 #ff88ff 是唯一的强调色, 看板娘叫 Topi (トピ). 上游 Resources 的界面一个都没留
+界面是 HX-Top 自己的 v7 "HXLoLi sheet" 设计: 点阵底, 左边资料卡式侧栏, 内容在一张圆角纸面上, 粉色 #ff88ff 是唯一的强调色, 看板娘是 HXLoLi 博客的那位. 上游 Resources 的界面一个都没留
 
 <table>
   <tr>
@@ -90,7 +90,7 @@ HX-Top 从 [Resources](https://github.com/nokyan/resources) 分出来, 只沿用
 
 **总览** (默认首页)
 
-- Topi 用一句话说现在怎么样, 能直接结束标着可以关的项
+- 看板娘用一句话说现在怎么样, 能直接结束标着可以关的项
 - 处理器和显卡曲线, 内存, 交换, 显卡, /home 剩余, 处理器温度, 网络
 - 最该处理的几个问题和占用最多的来源, 点一下结束
 

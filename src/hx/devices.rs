@@ -82,6 +82,9 @@ pub struct BatSample {
     pub charge: Option<f64>,
     pub power: Option<f64>,
     pub health: Option<f64>,
+    /// Wh left and Wh when full, from energy_* or charge_* × voltage
+    pub energy: Option<f64>,
+    pub energy_full: Option<f64>,
     pub state: String,
     pub charging: bool,
     pub info: Info,
@@ -436,6 +439,8 @@ impl DeviceWorker {
                 charge: b.charge.as_ref().ok().copied(),
                 power: b.power_usage.as_ref().ok().copied(),
                 health: b.health.as_ref().ok().copied(),
+                energy: energy_wh(&path, "now"),
+                energy_full: energy_wh(&path, "full"),
                 state,
                 charging,
                 info,
@@ -443,4 +448,21 @@ impl DeviceWorker {
         }
         out
     }
+}
+
+/// `energy_<which>` in Wh, else `charge_<which>` (µAh) times the design voltage
+fn energy_wh(path: &std::path::Path, which: &str) -> Option<f64> {
+    let read = |n: &str| -> Option<f64> {
+        std::fs::read_to_string(path.join(n))
+            .ok()?
+            .trim()
+            .parse::<f64>()
+            .ok()
+    };
+    if let Some(e) = read(&format!("energy_{which}")) {
+        return Some(e / 1e6);
+    }
+    let c = read(&format!("charge_{which}"))?;
+    let v = read("voltage_min_design").or_else(|| read("voltage_now"))?;
+    Some(c * v / 1e12)
 }

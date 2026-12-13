@@ -301,6 +301,7 @@ impl Window {
                     break;
                 };
                 let first_hx = frame.hx.is_some() && w.ctx.model.borrow().hx.is_none();
+                w.ctx.model.borrow_mut().set_away(!w.window.is_active());
                 w.ctx.model.borrow_mut().apply(frame.dev, frame.hx);
                 if first_hx {
                     demo_dialog(&w.ctx);

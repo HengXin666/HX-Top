@@ -63,13 +63,13 @@ cd "$WORK"
     --executable "$APPDIR/usr/bin/hx-top" \
     --deploy-deps-only "$APPDIR/usr/libexec/hx-top" \
     --desktop-file "$APPDIR/usr/share/applications/$APP_ID.desktop" \
-    --icon-file "$APPDIR/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg" \
+    --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APP_ID.png" \
     "${EXCLUDES[@]}" --plugin gtk
 
 python3 "$HERE/prune-appdir.py" "$APPDIR" "$WORK/pristine"
 rm -f "$APPDIR/AppRun" "$APPDIR/AppRun.wrapped"
 install -m 755 "$HERE/AppRun" "$APPDIR/AppRun"
-rsvg-convert -w 256 -h 256 -o "$APPDIR/.DirIcon" "$APPDIR/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+cp "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APP_ID.png" "$APPDIR/.DirIcon"
 
 OUTPUT=$OUT_DIR/HX-Top-$VERSION-x86_64.AppImage
 # Pack with appimagetool directly: another linuxdeploy pass would patchelf the restored files again

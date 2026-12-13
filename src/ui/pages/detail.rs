@@ -129,7 +129,7 @@ pub fn process_facts(a: &Analysis, pid: i32) -> Vec<(&'static str, String)> {
     ));
     out.push((
         "CPU",
-        format!("{:.1}%", crate::hx::procs_model::cpu_of(a, pid)),
+        crate::hx::format::cores(crate::hx::procs_model::cpu_of(a, pid)),
     ));
     out.push(("运行", crate::ui::pages::overview::uptime_text(p.age_secs)));
     if let Some(cwd) = &p.info.cwd {

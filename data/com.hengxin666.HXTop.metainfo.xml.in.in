@@ -53,10 +53,16 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.1" date="2026-12-13">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.2.1</url>
+      <description translate="no">
+        <p>The mascot is now the HXLoLi blog's own 看板娘, with a new app icon from her. Pages show concrete values (busy cores, GB used and free, VRAM, watts, Wh and time left) instead of bare percentages.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-13">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.2.0</url>
       <description translate="no">
-        <p>The whole interface is redrawn in the v7 "HXLoLi sheet" design with the mascot Topi: a dotted page, a profile sidebar and every page on one rounded sheet. Nothing of the upstream Resources interface is left. New app icon.</p>
+        <p>The whole interface is redrawn in the v7 "HXLoLi sheet" design with a mascot: a dotted page, a profile sidebar and every page on one rounded sheet. Nothing of the upstream Resources interface is left. New app icon.</p>
       </description>
     </release>
     <release version="0.1.1" date="2026-12-13">
