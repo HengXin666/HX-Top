@@ -1,0 +1,71 @@
+name: Release AppImage
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "build-aux/appimage/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    # The AppImage needs a glibc no older than this image's; libadwaita 1.8 rules out older distros
+    container: ubuntu:26.04
+    steps:
+      - name: Build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential ca-certificates curl git file meson ninja-build pkg-config gettext \
+            libglib2.0-bin libgtk-4-dev libadwaita-1-dev libsoup-3.0-dev desktop-file-utils \
+            librsvg2-bin librsvg2-common python3
+          ldd --version | head -1
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build AppImage
+        env:
+          HX_APPIMAGE_WORK: ${{ runner.temp }}/appimage
+          HX_APPIMAGE_UPDATE_INFO: gh-releases-zsync|HengXin666|HX-Top|latest|HX-Top-*x86_64.AppImage.zsync
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          build-aux/appimage/build-appimage.sh dist
+          ls -la dist
+          app=$(ls dist/HX-Top-*-x86_64.AppImage)
+          "$app" --appimage-updateinformation
+          "$app" --json snapshot --sample-ms 0 > /dev/null
+          test -s "$app.zsync"
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            case "$app" in *"-${GITHUB_REF_NAME#v}-x86_64.AppImage") ;; *) echo "tag ${GITHUB_REF_NAME} does not match $app"; exit 1 ;; esac
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: dist/HX-Top-*
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/HX-Top-*-x86_64.AppImage
+            dist/HX-Top-*-x86_64.AppImage.zsync
+      - name: Draft release (manual run)
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: test-build-${{ github.run_number }}
+          name: Test build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          draft: true
+          prerelease: true
+          files: |
+            dist/HX-Top-*-x86_64.AppImage
+            dist/HX-Top-*-x86_64.AppImage.zsync

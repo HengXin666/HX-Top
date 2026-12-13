@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Builds HX-Top-<version>-x86_64.AppImage: meson installs to an AppDir, linuxdeploy with the GTK plugin collects libraries, appimagetool packs it
 # Usage: build-aux/appimage/build-appimage.sh [output dir]
-# Env: HX_APPIMAGE_WORK (build dir and AppDir, default /tmp/hx-top-appimage), HX_APPIMAGE_TOOLS (tool cache, default /tmp/hx-appimage-tools)
+# Env:
+#   HX_APPIMAGE_WORK         build dir and AppDir; default /tmp/hx-top-appimage/<hash of the source path>, so worktrees never share one
+#   HX_APPIMAGE_TOOLS        tool cache, default /tmp/hx-appimage-tools
+#   HX_APPIMAGE_UPDATE_INFO  update information to embed (the release workflow passes gh-releases-zsync|...); also writes <AppImage>.zsync
 # The AppImage needs a glibc no older than the build machine's
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
-WORK=${HX_APPIMAGE_WORK:-/tmp/hx-top-appimage}
+WORK=${HX_APPIMAGE_WORK:-/tmp/hx-top-appimage/$(printf %s "$ROOT" | sha1sum | cut -c1-12)}
 TOOLS=${HX_APPIMAGE_TOOLS:-/tmp/hx-appimage-tools}
 OUT_DIR=$(realpath -m "${1:-$WORK}")
 BUILD=$WORK/build
@@ -23,6 +26,14 @@ fetch linuxdeploy-x86_64.AppImage https://github.com/linuxdeploy/linuxdeploy/rel
 fetch linuxdeploy-plugin-gtk.sh https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh
 fetch appimagetool-x86_64.AppImage https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
 
+# A build dir set up from another source tree would package that tree's code
+if [ -f "$BUILD/meson-info/meson-info.json" ]; then
+    built_from=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["directories"]["source"])' "$BUILD/meson-info/meson-info.json")
+    if [ "$(realpath "$built_from")" != "$ROOT" ]; then
+        echo "build dir $BUILD was set up from $built_from, not $ROOT; starting it over" >&2
+        rm -rf "$BUILD"
+    fi
+fi
 if [ ! -f "$BUILD/build.ninja" ]; then
     meson setup "$BUILD" "$ROOT" --prefix=/usr --buildtype=release -Dprofile=default
 fi
@@ -62,5 +73,11 @@ rsvg-convert -w 256 -h 256 -o "$APPDIR/.DirIcon" "$APPDIR/usr/share/icons/hicolo
 
 OUTPUT=$OUT_DIR/HX-Top-$VERSION-x86_64.AppImage
 # Pack with appimagetool directly: another linuxdeploy pass would patchelf the restored files again
-ARCH=x86_64 "$TOOLS/appimagetool-x86_64.AppImage" --no-appstream "$APPDIR" "$OUTPUT" >/dev/null
-ls -la "$OUTPUT"
+UPDATE_ARGS=()
+if [ -n "${HX_APPIMAGE_UPDATE_INFO-}" ]; then
+    UPDATE_ARGS=(-u "$HX_APPIMAGE_UPDATE_INFO")
+fi
+# appimagetool writes the .zsync into its working directory
+cd "$OUT_DIR"
+ARCH=x86_64 "$TOOLS/appimagetool-x86_64.AppImage" --no-appstream "${UPDATE_ARGS[@]}" "$APPDIR" "$OUTPUT" >/dev/null
+ls -la "$OUTPUT"*

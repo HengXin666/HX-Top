@@ -160,17 +160,27 @@ P=$HOME/.local/opt/hx-top
 GSETTINGS_SCHEMA_DIR=$P/share/glib-2.0/schemas XDG_DATA_DIRS=$P/share:/usr/share $P/bin/hx-top
 ```
 
-**AppImage**
+**AppImage** (推荐)
 
-还没有发布 Release, 用脚本自己打:
+从 [Releases](https://github.com/HengXin666/HX-Top/releases/latest) 下载 `HX-Top-<版本>-x86_64.AppImage`, 放进 `~/Apps`:
+
+```bash
+mkdir -p ~/Apps && mv ~/Downloads/HX-Top-*-x86_64.AppImage ~/Apps/
+chmod +x ~/Apps/HX-Top-*-x86_64.AppImage
+~/Apps/HX-Top-*-x86_64.AppImage
+```
+
+之后它自己更新: 每天第一次启动时查一次 GitHub 上的最新 Release (菜单里的 "启动时检查更新" 可以关), 有新版本会问; 确认后下载, 核对大小, sha256 和文件格式, 原地替换这个文件 (路径和执行权限不变), 再问要不要重启. 菜单里的 "检查更新" 随时手动查; 命令行 `hx-top update --check` 只查, `hx-top update` 直接更新, 加 `--json` 输出 JSON. 文件里也嵌了 zsync 更新信息, AppImageUpdate 一类工具同样能更新它. Flatpak 和源码编译的版本不自己更新, 交给各自的包管理器
+
+发布构建在 Ubuntu 26.04 容器里做, 需要 glibc 不旧于它
+
+自己打包:
 
 ```bash
 build-aux/appimage/build-appimage.sh [输出目录]
-chmod +x HX-Top-*-x86_64.AppImage
-./HX-Top-*-x86_64.AppImage
 ```
 
-产物是 `HX-Top-<版本>-x86_64.AppImage` (约 41 MB); meson 以 `/usr` 为前缀装进 AppDir, linuxdeploy 和它的 GTK 插件收依赖, appimagetool 打包; 工具缓存在 `/tmp/hx-appimage-tools`, 构建目录默认 `/tmp/hx-top-appimage`
+meson 以 `/usr` 为前缀装进 AppDir, linuxdeploy 和它的 GTK 插件收依赖, appimagetool 打包; 工具缓存在 `/tmp/hx-appimage-tools`, 构建目录默认 `/tmp/hx-top-appimage/<源码路径的哈希>` (每个工作树一份, 不会打进别的工作树的代码), 用 `HX_APPIMAGE_WORK` 指定; `HX_APPIMAGE_UPDATE_INFO` 嵌入更新信息并在旁边生成 `.zsync`. 推送 `v*` tag 时 [release.yml](.github/workflows/release.yml) 构建并上传 AppImage 和 `.zsync` 到 Release, tag 要和 meson.build 里的版本一致
 
 **Flatpak** (开发版)
 
