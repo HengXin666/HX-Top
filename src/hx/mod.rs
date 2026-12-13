@@ -13,6 +13,8 @@ pub mod procfs;
 pub mod rules;
 pub mod shares;
 pub mod storage;
+pub mod update;
+pub mod update_cli;
 pub mod views;
 
 use std::collections::BTreeMap;

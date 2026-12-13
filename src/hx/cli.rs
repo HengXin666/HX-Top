@@ -12,7 +12,14 @@ use super::origin::RepoCache;
 use super::views::{self, ChainLink, ExplainView, ProblemsView, SCHEMA, SnapshotView};
 use super::{Analysis, kill, problems, rules};
 
-const COMMANDS: [&str; 5] = ["snapshot", "problems", "explain", "kill-group", "storage"];
+const COMMANDS: [&str; 6] = [
+    "snapshot",
+    "problems",
+    "explain",
+    "kill-group",
+    "storage",
+    "update",
+];
 
 const USAGE: &str = "usage: hx-top --json <command>
   snapshot [--sample-ms N]       every process with its source, workspace, ports and rule
@@ -22,7 +29,11 @@ const USAGE: &str = "usage: hx-top --json <command>
                                  SIGTERM a group's endable members, SIGKILL them after the grace period";
 
 fn usage() -> String {
-    format!("{USAGE}\n{}", super::storage::cli::USAGE)
+    format!(
+        "{USAGE}\n{}\n{}",
+        super::storage::cli::USAGE,
+        super::update_cli::USAGE
+    )
 }
 
 /// Some(exit code) when argv asked for the CLI, None to start the GUI
@@ -41,6 +52,9 @@ pub fn try_run(args: &[String]) -> Option<i32> {
         }
         return None;
     };
+    if *cmd == "update" {
+        return Some(super::update_cli::run(&rest[1..], json_flag));
+    }
     Some(match run(cmd, &rest[1..]) {
         Ok(code) => code,
         Err(msg) => {
