@@ -98,16 +98,18 @@ Item {
                         RowLayout {
                             spacing: 10
                             Text { text: (page.cpu.cores || 0).toFixed(1) + " 核"; color: Theme.text; font.pixelSize: 26; font.bold: true; font.family: Theme.monoFamily }
-                            Text {
-                                Layout.fillWidth: true
-                                textFormat: Text.StyledText
-                                text: "处理器在忙的核 · 共 " + (page.cpu.count || 0) + " 线程 · 峰值 <font color=\"" + Theme.pinkInk + "\">" + (Hx.peak("cpu") / 100 * (page.cpu.count || 0)).toFixed(1) + " 核</font>"
-                                color: Theme.textDim
-                                font.pixelSize: 12
-                                elide: Text.ElideRight
-                            }
+                            Item { Layout.fillWidth: true }
                             Legend { label: "处理器"; series: "cpu" }
                             Legend { label: "显卡"; series: "gpu" }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            textFormat: Text.StyledText
+                            text: "处理器在忙的核 · 共 " + (page.cpu.count || 0) + " 线程 · 峰值 <font color=\"" + Theme.pinkInk + "\">" + (Hx.peak("cpu") / 100 * (page.cpu.count || 0)).toFixed(1) + " 核</font>"
+                            color: Theme.textDim
+                            font.pixelSize: 12
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
                         }
                         Chart { Layout.fillWidth: true; Layout.fillHeight: true; lines: [{ key: "gpu", series: "gpu", main: false }, { key: "cpu", series: "cpu", main: true }] }
                         RowLayout {
