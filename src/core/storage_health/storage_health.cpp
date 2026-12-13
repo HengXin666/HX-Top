@@ -397,7 +397,7 @@ QVariantList displayRows(const DriveHealth &d) {
         wearLv = *d.percentUsed >= 100 ? Verdict::Bad : (*d.percentUsed >= 90 ? Verdict::Caution : Verdict::Good);
         QString v = QStringLiteral("已用 %1%").arg(*d.percentUsed);
         if (d.bytesWritten && *d.percentUsed > 0)
-            v += QStringLiteral(" · 按已写入量推算还能写约 %1")
+            v += QStringLiteral(" · 约余 %1 可写")
                      .arg(formatBytesDecimal(
                          quint64(double(*d.bytesWritten) * (100.0 - *d.percentUsed) / *d.percentUsed)));
         row("percent_used", "寿命", v, *d.percentUsed, wearLv);
