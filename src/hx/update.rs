@@ -1,4 +1,5 @@
-//! AppImage self-update: the latest GitHub release, a verified download next to $APPIMAGE and an
+//! AppImage self-update: the latest GitHub release (from the releases/latest redirect, which has no
+//! API rate limit), its .zsync for length and SHA-1, a verified download next to $APPIMAGE and an
 //! atomic rename over it; curl does the HTTP, only when asked
 
 use std::io::Read;
@@ -9,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
-pub const LATEST_URL: &str = "https://api.github.com/repos/HengXin666/HX-Top/releases/latest";
+pub const RELEASES: &str = "https://github.com/HengXin666/HX-Top/releases";
 const DAY_SECS: u64 = 24 * 60 * 60;
 
 /// How this copy was installed, which decides who updates it
@@ -53,8 +54,8 @@ pub struct Release {
     pub asset: String,
     pub url: String,
     pub size: u64,
-    /// Hex sha256 from the release asset's digest, when GitHub gives one
-    pub sha256: Option<String>,
+    /// Hex SHA-1 of the whole AppImage, from its .zsync
+    pub sha1: String,
     pub page: String,
 }
 
@@ -78,39 +79,31 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
     a > b
 }
 
-/// The AppImage asset of a GitHub release JSON
-pub fn parse_release(json: &str) -> Result<Release, String> {
-    let v: serde_json::Value =
-        serde_json::from_str(json).map_err(|e| format!("发布信息无法解析: {e}"))?;
-    let tag = v["tag_name"]
-        .as_str()
-        .ok_or("发布信息里没有 tag_name")?
-        .to_string();
-    let asset = v["assets"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|a| {
-            a["name"]
-                .as_str()
-                .is_some_and(|n| n.starts_with("HX-Top-") && n.ends_with("x86_64.AppImage"))
-        })
-        .ok_or_else(|| format!("{tag} 没有 x86_64 AppImage"))?;
-    Ok(Release {
-        version: tag.trim_start_matches('v').to_string(),
-        tag,
-        asset: asset["name"].as_str().unwrap_or_default().to_string(),
-        url: asset["browser_download_url"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string(),
-        size: asset["size"].as_u64().unwrap_or(0),
-        sha256: asset["digest"]
-            .as_str()
-            .and_then(|d| d.strip_prefix("sha256:"))
-            .map(str::to_string),
-        page: v["html_url"].as_str().unwrap_or_default().to_string(),
-    })
+/// "https://github.com/o/r/releases/tag/v0.2.0" -> "v0.2.0"; None when there is no release yet
+pub fn tag_from_redirect(url: &str) -> Option<String> {
+    let tag = url
+        .trim()
+        .split_once("/releases/tag/")?
+        .1
+        .trim_end_matches('/');
+    (!tag.is_empty()).then(|| tag.to_string())
+}
+
+/// Length and SHA-1 from the header lines of a .zsync file
+pub fn parse_zsync(head: &str) -> Result<(u64, String), String> {
+    let mut len = None;
+    let mut sha1 = None;
+    for line in head.lines().take_while(|l| !l.is_empty()) {
+        match line.split_once(": ") {
+            Some(("Length", v)) => len = v.trim().parse().ok(),
+            Some(("SHA-1", v)) => sha1 = Some(v.trim().to_lowercase()),
+            _ => {}
+        }
+    }
+    match (len, sha1) {
+        (Some(l), Some(h)) if h.len() == 40 => Ok((l, h)),
+        _ => Err(".zsync 里没有 Length 和 SHA-1".into()),
+    }
 }
 
 /// A host program run without the AppImage's bundled library path
@@ -123,26 +116,53 @@ fn host(program: &str) -> Command {
     c
 }
 
-pub fn latest() -> Result<Release, String> {
-    let url = std::env::var("HX_TOP_UPDATE_URL").unwrap_or_else(|_| LATEST_URL.to_string());
+fn curl(args: &[&str]) -> Result<Vec<u8>, String> {
     let out = host("curl")
-        .args([
-            "-sSfL",
-            "--max-time",
-            "20",
-            "-H",
-            "Accept: application/vnd.github+json",
-            &url,
-        ])
+        .args(["-sSfL", "--max-time", "20"])
+        .args(args)
         .output()
         .map_err(|e| format!("运行 curl 失败: {e}"))?;
     if !out.status.success() {
-        return Err(format!(
-            "查询最新版本失败: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }
-    parse_release(&String::from_utf8_lossy(&out.stdout))
+    Ok(out.stdout)
+}
+
+/// The latest release tag; `HX_TOP_RELEASES=file:///dir` reads it from dir/latest instead (tests)
+fn latest_tag(base: &str) -> Result<String, String> {
+    if let Some(dir) = base.strip_prefix("file://") {
+        return std::fs::read_to_string(Path::new(dir).join("latest"))
+            .map(|t| t.trim().to_string())
+            .map_err(|e| e.to_string());
+    }
+    let url = curl(&[
+        "-o",
+        "/dev/null",
+        "-w",
+        "%{url_effective}",
+        &format!("{base}/latest"),
+    ])?;
+    tag_from_redirect(&String::from_utf8_lossy(&url)).ok_or_else(|| "还没有发布版本".to_string())
+}
+
+pub fn latest() -> Result<Release, String> {
+    let base = std::env::var("HX_TOP_RELEASES").unwrap_or_else(|_| RELEASES.to_string());
+    let tag = latest_tag(&base).map_err(|e| format!("查询最新版本失败: {e}"))?;
+    let version = tag.trim_start_matches('v').to_string();
+    let asset = format!("HX-Top-{version}-x86_64.AppImage");
+    let url = format!("{base}/download/{tag}/{asset}");
+    let zsync = curl(&["-r", "0-1023", &format!("{url}.zsync")])
+        .map_err(|e| format!("读取 {asset}.zsync 失败: {e}"))?;
+    let (size, sha1) = parse_zsync(&String::from_utf8_lossy(&zsync))?;
+    Ok(Release {
+        page: format!("{base}/tag/{tag}"),
+        tag,
+        version,
+        asset,
+        url,
+        size,
+        sha1,
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -178,16 +198,16 @@ fn looks_like_appimage(path: &Path) -> bool {
         && head[8..11] == *b"AI\x02"
 }
 
-fn sha256(path: &Path) -> Result<String, String> {
-    let out = host("sha256sum")
+fn sha1(path: &Path) -> Result<String, String> {
+    let out = host("sha1sum")
         .arg(path)
         .output()
-        .map_err(|e| format!("运行 sha256sum 失败: {e}"))?;
+        .map_err(|e| format!("运行 sha1sum 失败: {e}"))?;
     String::from_utf8_lossy(&out.stdout)
         .split_whitespace()
         .next()
         .map(str::to_string)
-        .ok_or_else(|| "sha256sum 没有输出".into())
+        .ok_or_else(|| "sha1sum 没有输出".into())
 }
 
 /// Downloads the release next to `target`, checks size, digest and format, then renames it over
@@ -208,7 +228,7 @@ pub fn install(
             let mode = std::fs::metadata(target)
                 .map(|m| m.permissions().mode())
                 .unwrap_or(0o755)
-                | 0o755;
+                | 0o100;
             std::fs::set_permissions(&part, std::fs::Permissions::from_mode(mode))
                 .and_then(|()| std::fs::File::open(&part)?.sync_all())
                 .and_then(|()| std::fs::rename(&part, target))
@@ -252,11 +272,9 @@ fn verify(release: &Release, part: &Path) -> Result<(), String> {
     if release.size > 0 && len != release.size {
         return Err(format!("下载不完整: {len} / {} 字节", release.size));
     }
-    if let Some(want) = &release.sha256 {
-        let got = sha256(part)?;
-        if !got.eq_ignore_ascii_case(want) {
-            return Err(format!("sha256 不符: {got}, 应为 {want}"));
-        }
+    let got = sha1(part)?;
+    if !got.eq_ignore_ascii_case(&release.sha1) {
+        return Err(format!("SHA-1 不符: {got}, 应为 {}", release.sha1));
     }
     if !looks_like_appimage(part) {
         return Err("下载的文件不是 AppImage".into());
@@ -336,16 +354,21 @@ mod tests {
     }
 
     #[test]
-    fn release_json_gives_the_appimage_asset() {
-        let json = r#"{"tag_name":"v0.2.0","html_url":"https://x/r","assets":[
-            {"name":"HX-Top-0.2.0-x86_64.AppImage.zsync","browser_download_url":"z","size":1},
-            {"name":"HX-Top-0.2.0-x86_64.AppImage","browser_download_url":"https://x/a","size":42,"digest":"sha256:ab12"}]}"#;
-        let r = parse_release(json).unwrap();
-        assert_eq!(r.version, "0.2.0");
-        assert_eq!(r.url, "https://x/a");
-        assert_eq!(r.size, 42);
-        assert_eq!(r.sha256.as_deref(), Some("ab12"));
-        assert!(parse_release(r#"{"tag_name":"v1","assets":[]}"#).is_err());
+    fn release_comes_from_redirect_and_zsync() {
+        assert_eq!(
+            tag_from_redirect("https://github.com/o/r/releases/tag/v0.2.0").as_deref(),
+            Some("v0.2.0")
+        );
+        assert_eq!(tag_from_redirect("https://github.com/o/r/releases"), None);
+        let head = "zsync: 0.6.2\nFilename: a\nLength: 41077240\nSHA-1: A46F2380BDBC734DBE62E6226CB71A7D5AB2A871\n\n\u{1}\u{2}";
+        assert_eq!(
+            parse_zsync(head).unwrap(),
+            (
+                41077240,
+                "a46f2380bdbc734dbe62e6226cb71a7d5ab2a871".to_string()
+            )
+        );
+        assert!(parse_zsync("zsync: 0.6.2\n\n").is_err());
     }
 
     #[test]
@@ -374,16 +397,16 @@ mod tests {
             asset: "HX-Top-9-x86_64.AppImage".into(),
             url: format!("file://{}", src.display()),
             size: body.len() as u64,
-            sha256: Some("0".repeat(64)),
+            sha1: "0".repeat(40),
             page: String::new(),
         };
         assert!(install(&rel, &target, &|_, _| {}).is_err());
         assert_eq!(std::fs::read(&target).unwrap(), b"old");
-        rel.sha256 = Some(sha256(&src).unwrap());
+        rel.sha1 = sha1(&src).unwrap();
         install(&rel, &target, &|_, _| {}).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), body);
         let mode = std::fs::metadata(&target).unwrap().permissions().mode();
-        assert_eq!(mode & 0o755, 0o755);
+        assert_eq!(mode & 0o777, 0o700);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

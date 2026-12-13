@@ -28,12 +28,16 @@ fn fail(json: bool, msg: &str) -> i32 {
 
 pub fn run(args: &[&str], json: bool) -> i32 {
     let current = crate::config::VERSION;
+    let check_only = args.contains(&"--check");
+    if let (false, Some(msg)) = (check_only, Install::detect().managed_by()) {
+        return fail(json, msg);
+    }
     let c = match update::check(current) {
         Ok(c) => c,
         Err(e) => return fail(json, &e),
     };
     let latest = c.latest.clone().expect("check fills latest");
-    if args.contains(&"--check") {
+    if check_only {
         if json {
             return print(&c);
         }
