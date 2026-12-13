@@ -13,7 +13,7 @@ use gtk::{gio, glib};
 use log::trace;
 
 use self::application::Application;
-use self::config::{GETTEXT_PACKAGE, LOCALEDIR, RESOURCES_FILE};
+use self::config::{GETTEXT_PACKAGE, LOCALEDIR, RESOURCES_FILE, installed_path};
 
 pub static ARGS: LazyLock<Args> = LazyLock::new(Args::parse);
 
@@ -89,12 +89,14 @@ pub fn main() {
 
     // Prepare i18n
     gettextrs::setlocale(LocaleCategory::LcAll, "");
-    gettextrs::bindtextdomain(GETTEXT_PACKAGE, LOCALEDIR).expect("Unable to bind the text domain");
+    gettextrs::bindtextdomain(GETTEXT_PACKAGE, installed_path(LOCALEDIR))
+        .expect("Unable to bind the text domain");
     gettextrs::textdomain(GETTEXT_PACKAGE).expect("Unable to switch to the text domain");
 
     glib::set_application_name("HX-Top");
 
-    let res = gio::Resource::load(RESOURCES_FILE).expect("Could not load gresource file");
+    let res =
+        gio::Resource::load(installed_path(RESOURCES_FILE)).expect("Could not load gresource file");
     gio::resources_register(&res);
 
     let app = Application::new();

@@ -46,6 +46,14 @@ P=$HOME/.local/opt/hx-top
 GSETTINGS_SCHEMA_DIR=$P/share/glib-2.0/schemas XDG_DATA_DIRS=$P/share:/usr/share $P/bin/hx-top
 ```
 
+### AppImage
+
+```sh
+build-aux/appimage/build-appimage.sh [输出目录]
+```
+
+产物是 `HX-Top-<版本>-x86_64.AppImage`。meson 以 `/usr` 为前缀装进 AppDir, linuxdeploy 和它的 GTK 插件收依赖, appimagetool 打包; 工具缓存在 `/tmp/hx-appimage-tools`, 构建目录默认 `/tmp/hx-top-appimage`。显卡驱动 (GL, EGL, Vulkan, libdrm, gbm, NVIDIA 与 CUDA) 和 glibc 用宿主的, 只能在 glibc 不旧于打包机的系统上运行。经 pkexec 提权结束别人的进程在 AppImage 里不可用: root 读不到用户挂载的 AppImage。
+
 测试: `cargo test` (先跑过一次 `meson setup`, 它会生成 `src/config.rs`)。
 
 ## 性能约定
