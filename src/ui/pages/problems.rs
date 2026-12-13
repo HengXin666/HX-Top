@@ -14,7 +14,7 @@ use crate::hx::format::bytes;
 use crate::hx::problems::{Problem, ProblemKind};
 use crate::ui::dialogs;
 use crate::ui::kit::{self, hbox, label, set, vbox};
-use crate::ui::mascot::{Crop, Mood, Topi};
+use crate::ui::mascot::{Crop, Mascot, Mood};
 use crate::ui::model::{Ctx, Model};
 
 const KINDS: [(ProblemKind, &str, &str, &str); 4] = [
@@ -65,7 +65,7 @@ pub struct Problems {
     side: gtk::Box,
     empty: gtk::Box,
     empty_s: gtk::Label,
-    topi: Topi,
+    kanban: Mascot,
     open: RefCell<HashSet<ProblemKind>>,
     selected: RefCell<Option<String>>,
     built: RefCell<(String, Option<Instant>)>,
@@ -111,9 +111,9 @@ impl Problems {
         left.append(&folds);
         let empty = vbox(0, &["card", "empty"]);
         empty.set_vexpand(true);
-        let topi = Topi::new(Mood::Happy, Crop::Bust, 210);
-        topi.image.set_halign(gtk::Align::Center);
-        empty.append(&topi.image);
+        let kanban = Mascot::new(Mood::Happy, Crop::Bust, 210);
+        kanban.image.set_halign(gtk::Align::Center);
+        empty.append(&kanban.image);
         let et = label("都挺好, 没有要处理的", &["empty-t"]);
         et.set_halign(gtk::Align::Center);
         empty.append(&et);
@@ -141,7 +141,7 @@ impl Problems {
             side,
             empty,
             empty_s,
-            topi,
+            kanban,
             open: RefCell::new([ProblemKind::IdleHeavy, ProblemKind::Duplicate].into()),
             selected: RefCell::new(None),
             built: RefCell::new((String::new(), None)),
@@ -206,7 +206,7 @@ impl Problems {
         self.empty.set_visible(ps.is_empty());
         self.folds.set_visible(!ps.is_empty());
         self.side.set_visible(!ps.is_empty());
-        self.topi.set(Mood::Happy);
+        self.kanban.set(Mood::Happy);
         set(
             &self.empty_s,
             &format!(

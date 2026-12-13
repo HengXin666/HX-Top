@@ -16,7 +16,7 @@ use crate::hx::storage::mounts::Filesystem;
 use crate::hx::storage::scan::{NONE, Scan, Tree};
 use crate::hx::storage::{self, suggest};
 use crate::ui::kit::{self, Glyph, hbox, label, set, vbox};
-use crate::ui::mascot::{Crop, Mood, Topi};
+use crate::ui::mascot::{Crop, Mascot, Mood};
 use crate::ui::model::{Ctx, Model};
 use crate::ui::palette::Tone;
 
@@ -115,9 +115,9 @@ impl Storage {
         let inner = vbox(0, &[]);
         inner.set_valign(gtk::Align::Center);
         inner.set_vexpand(true);
-        let topi = Topi::new(Mood::Sleep, Crop::Bust, 190);
-        topi.image.set_halign(gtk::Align::Center);
-        inner.append(&topi.image);
+        let kanban = Mascot::new(Mood::Sleep, Crop::Bust, 190);
+        kanban.image.set_halign(gtk::Align::Center);
+        inner.append(&kanban.image);
         let et = label("还没扫描主目录", &["empty-t"]);
         et.set_halign(gtk::Align::Center);
         inner.append(&et);

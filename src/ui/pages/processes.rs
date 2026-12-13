@@ -56,7 +56,7 @@ impl Processes {
         let name = label("名称", &[]);
         name.set_hexpand(true);
         h.append(&name);
-        for (i, c) in ["内存", "交换", "CPU", "运行"].iter().enumerate() {
+        for (i, c) in ["内存", "交换", "CPU 核", "运行"].iter().enumerate() {
             let l = label(c, &["col"]);
             l.set_xalign(1.0);
             l.remove_css_class("mono");
@@ -218,7 +218,7 @@ impl Processes {
                 cols: [
                     bytes(p.info.rss_bytes),
                     bytes(p.info.swap_bytes),
-                    format!("{:.1}%", procs_model::cpu_of(a, pid)),
+                    crate::hx::format::cores(procs_model::cpu_of(a, pid)),
                     uptime_text(p.age_secs),
                 ],
                 sel: sel == Some(pid),
@@ -262,7 +262,7 @@ impl Processes {
                 cols: [
                     bytes(rss),
                     bytes(swap),
-                    format!("{:.1}%", g.cpu),
+                    crate::hx::format::cores(g.cpu),
                     format!("{} 个", g.pids.len()),
                 ],
                 sel: false,

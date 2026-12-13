@@ -1,4 +1,4 @@
-//! The profile column: Topi's avatar, the wordmark, what is running, the TOC nav with live values
+//! The profile column: the mascot's avatar, the wordmark, what is running, the TOC nav with live values
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -8,7 +8,7 @@ use adw::prelude::*;
 use crate::hx::origin::SourceKind;
 use crate::hx::shares::group_label;
 use crate::ui::kit::{self, hbox, label, set, vbox};
-use crate::ui::mascot::{Crop, Mood, Topi};
+use crate::ui::mascot::{Crop, Mascot, Mood};
 use crate::ui::model::{Ctx, Model};
 
 pub const NAV: [(&str, &str); 12] = [
@@ -28,7 +28,7 @@ pub const NAV: [(&str, &str); 12] = [
 
 pub struct Sidebar {
     pub root: gtk::Box,
-    avatar: Topi,
+    avatar: Mascot,
     host: gtk::Label,
     chips: gtk::Box,
     rows: HashMap<&'static str, (gtk::Button, gtk::Label)>,
@@ -56,7 +56,7 @@ impl Sidebar {
         ava.set_size_request(52, 52);
         ava.set_overflow(gtk::Overflow::Hidden);
         ava.set_valign(gtk::Align::Center);
-        let avatar = Topi::new(Mood::Idle, Crop::Head, 62);
+        let avatar = Mascot::new(Mood::Idle, Crop::Head, 62);
         avatar.image.set_halign(gtk::Align::Center);
         avatar.image.set_valign(gtk::Align::Start);
         avatar.image.set_margin_top(1);
@@ -193,28 +193,31 @@ impl Sidebar {
             }
         }
         if let Some(fs) = m.home_fs() {
-            let pct = fs.used_fraction() * 100.0;
-            self.value("storage", &format!("{pct:.0}%"), fs.is_full());
+            self.value(
+                "storage",
+                &format!("剩 {}", crate::hx::format::bytes(fs.avail)),
+                fs.is_full(),
+            );
         }
         let d = &m.dev;
         if let Some(c) = &d.cpu {
-            self.value("cpu", &format!("{:.0}%", c.total * 100.0), false);
+            let busy = c.total * c.threads.len() as f64;
+            self.value("cpu", &format!("{busy:.1} 核"), false);
         }
         if let Some(mem) = &d.mem {
-            let pct = mem.used() as f64 / mem.total.max(1) as f64 * 100.0;
-            self.value("memory", &format!("{pct:.0}%"), false);
+            self.value("memory", &crate::hx::format::bytes(mem.used()), false);
         }
+        // the busiest GPU's VRAM, else its power draw
         let gpu = d
             .gpus
             .iter()
-            .filter_map(|g| g.usage)
-            .fold(None, |a: Option<f64>, u| Some(a.map_or(u, |a| a.max(u))));
-        self.value(
-            "gpu",
-            &gpu.map(|g| format!("{:.0}%", g * 100.0))
-                .unwrap_or_default(),
-            false,
-        );
+            .max_by(|a, b| a.usage.unwrap_or(0.0).total_cmp(&b.usage.unwrap_or(0.0)))
+            .and_then(|g| {
+                g.vram_used
+                    .map(crate::hx::format::bytes)
+                    .or_else(|| g.power.map(|p| format!("{p:.0} W")))
+            });
+        self.value("gpu", &gpu.unwrap_or_default(), false);
         self.value("disk", &format!("{} 块", d.disks.len()), false);
         self.value(
             "network",
@@ -222,13 +225,13 @@ impl Sidebar {
             false,
         );
         let bat = d.bats.first();
-        self.value(
-            "battery",
-            &bat.and_then(|b| b.charge)
-                .map(|c| format!("{:.0}%", c * 100.0))
-                .unwrap_or_default(),
-            false,
-        );
+        let bat_text = |b: &crate::hx::devices::BatSample| {
+            b.energy
+                .map(|e| format!("{e:.0} Wh"))
+                .or_else(|| b.charge.map(|c| format!("{:.0}%", c * 100.0)))
+                .unwrap_or_default()
+        };
+        self.value("battery", &bat.map(bat_text).unwrap_or_default(), false);
         for (id, shown) in [("gpu", !d.gpus.is_empty()), ("battery", bat.is_some())] {
             if let Some((b, _)) = self.rows.get(id) {
                 b.set_visible(shown);
@@ -237,12 +240,14 @@ impl Sidebar {
         self.bat_key.set_visible(bat.is_some());
         self.bat.set_visible(bat.is_some());
         if let Some(b) = bat {
-            let charge = b
-                .charge
-                .map(|c| format!("{:.0}%", c * 100.0))
-                .unwrap_or_default();
-            let st = if b.charging { "接电" } else { "未充电" };
-            set(&self.bat, &format!("{charge} · {st}"));
+            let left = crate::ui::pages::devices::time_left(b);
+            let st = match (b.charging, left) {
+                (true, Some(t)) => format!("接电 · {t} 充满"),
+                (true, None) => "接电".to_string(),
+                (false, Some(t)) => format!("还能用 {t}"),
+                (false, None) => "未充电".to_string(),
+            };
+            set(&self.bat, &format!("{} · {st}", bat_text(b)));
         }
     }
 }

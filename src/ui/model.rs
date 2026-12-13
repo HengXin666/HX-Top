@@ -17,6 +17,8 @@ pub struct Model {
     pub machine: Machine,
     pub mood: Mood,
     pub busy_since: Option<Instant>,
+    /// Since when the window has been in the background
+    pub away_since: Option<Instant>,
     pub ticks: u64,
     /// Bumped with every new process analysis, so pages skip work when it did not change
     pub hx_gen: u64,
@@ -37,9 +39,19 @@ impl Model {
             machine: Machine::read(),
             mood: Mood::Sleep,
             busy_since: None,
+            away_since: None,
             ticks: 0,
             hx_gen: 0,
         }
+    }
+
+    /// Note whether the window is in the background; the mascot falls asleep after a minute of it
+    pub fn set_away(&mut self, away: bool) {
+        self.away_since = match (away, self.away_since) {
+            (true, None) => Some(Instant::now()),
+            (true, s) => s,
+            (false, _) => None,
+        };
     }
 
     /// Store a frame: series for every device, CPU busy tracking, the mood
@@ -101,7 +113,8 @@ impl Model {
             self.hx = Some(Rc::new(hx));
             self.hx_gen += 1;
         }
-        self.mood = crate::ui::mascot::mood(self.hx.as_deref(), &dev, sustained);
+        let away = self.away_since.is_some_and(|t| t.elapsed().as_secs() >= 60);
+        self.mood = crate::ui::mascot::mood(self.hx.as_deref(), &dev, sustained, away);
         self.dev = dev;
         self.ticks += 1;
     }

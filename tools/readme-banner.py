@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Writes docs/images/banner.svg from the UI v7 Overview screenshot and Topi, in the banner style of HXLoLi-DeskLyrics
+# Writes docs/images/banner.svg from the UI v7 Overview screenshot and the blog mascot, in the banner style of HXLoLi-DeskLyrics
 import base64
 import io
 import pathlib
@@ -8,9 +8,9 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOT = ROOT / "docs/screenshots/ui-v7/overview-dark.jpg"
-TOPI = ROOT / "data/resources/mascot/topi-happy.svg"
+MASCOT = ROOT / "data/resources/mascot/happy.png"
 OUT = ROOT / "docs/images/banner.svg"
-VERSION = "v0.2.0"
+VERSION = "v0.2.1"
 
 im = Image.open(SHOT).convert("RGB")
 w, h = im.size
@@ -20,12 +20,17 @@ crop = im.crop((w * 300 // 1440, 0, w, h * 570 // 900)).resize(
 buf = io.BytesIO()
 crop.save(buf, "WEBP", quality=58, method=6)
 data = base64.b64encode(buf.getvalue()).decode()
-topi = base64.b64encode(TOPI.read_bytes()).decode()
+girl = Image.open(MASCOT).convert("RGBA")
+buf = io.BytesIO()
+girl.save(buf, "WEBP", quality=88, method=6)
+girl_data = base64.b64encode(buf.getvalue()).decode()
+girl_h = 360
+girl_w = round(girl.width * girl_h / girl.height)
 
 title = "HX-Top"
 subtitle = "Linux 任务管理器 · 问题清单 · 来源归属 · 存储清理"
 tagline = "哪些要处理 · 它是什么 · 谁启动的"
-meta = f"{VERSION}  ·  Rust / GTK 4  ·  UI v7  ·  看板娘 Topi"
+meta = f"{VERSION}  ·  Rust / GTK 4  ·  UI v7  ·  HXLoLi 看板娘"
 
 svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" role="img" aria-label="{title}">
 <style>.sw{{animation:sw 8s ease-in-out 1s infinite}}@keyframes sw{{0%{{transform:translateX(-200px) skewX(-20deg)}}30%,100%{{transform:translateX(1400px) skewX(-20deg)}}}}
@@ -42,7 +47,7 @@ svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" view
   <rect width="1200" height="600" fill="#0d1117"/>
   <image href="data:image/webp;base64,{data}" x="0" y="0" width="1200" height="600" preserveAspectRatio="xMidYMid slice"/>
   <rect width="1200" height="600" fill="url(#shade)"/>
-  <image href="data:image/svg+xml;base64,{topi}" x="890" y="300" width="300" height="300"/>
+  <image href="data:image/webp;base64,{girl_data}" x="{1150 - girl_w}" y="{600 - girl_h}" width="{girl_w}" height="{girl_h}"/>
   <rect class="sw" x="0" y="0" width="140" height="600" fill="url(#swg)"/>
 </g>
 <rect x="1.5" y="1.5" width="1197" height="597" rx="38.5" fill="none" stroke="#30363d" stroke-width="3"/>

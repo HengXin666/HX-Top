@@ -1,4 +1,4 @@
-//! 总览: Topi says how things are, the live chart and stat grid, what needs handling, who uses the most
+//! 总览: the mascot says how things are, the live chart and stat grid, what needs handling, who uses the most
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -14,7 +14,7 @@ use crate::hx::shares::group_label;
 use crate::ui::chart::{self, Chart, Line};
 use crate::ui::dialogs;
 use crate::ui::kit::{self, hbox, label, set, vbox};
-use crate::ui::mascot::{Crop, Topi};
+use crate::ui::mascot::{Crop, Mascot};
 use crate::ui::model::{Ctx, Model};
 use crate::ui::palette::Tone;
 
@@ -186,7 +186,7 @@ impl BigChart {
 pub struct Overview {
     ctx: Rc<Ctx>,
     root: gtk::ScrolledWindow,
-    topi: Topi,
+    kanban: Mascot,
     hero_t: gtk::Label,
     hero_s: gtk::Label,
     end_safe: gtk::Button,
@@ -205,15 +205,15 @@ impl Overview {
         hero.set_overflow(gtk::Overflow::Hidden);
         let pic = gtk::Overlay::new();
         pic.set_size_request(176, 140);
-        let topi = Topi::new(crate::ui::mascot::Mood::Idle, Crop::Bust, 164);
-        topi.image.set_halign(gtk::Align::Start);
-        topi.image.set_valign(gtk::Align::Start);
-        topi.image.set_margin_start(10);
-        topi.image.set_margin_top(4);
+        let kanban = Mascot::new(crate::ui::mascot::Mood::Idle, Crop::Bust, 164);
+        kanban.image.set_halign(gtk::Align::Start);
+        kanban.image.set_valign(gtk::Align::Start);
+        kanban.image.set_margin_start(10);
+        kanban.image.set_margin_top(4);
         let fill = hbox(0, &[]);
         fill.set_size_request(176, 140);
         pic.set_child(Some(&fill));
-        pic.add_overlay(&topi.image);
+        pic.add_overlay(&kanban.image);
         pic.set_overflow(gtk::Overflow::Hidden);
         pic.set_valign(gtk::Align::End);
         hero.append(&pic);
@@ -285,7 +285,7 @@ impl Overview {
         let this = Rc::new(Self {
             ctx: ctx.clone(),
             root: kit::scroller(&page),
-            topi,
+            kanban,
             hero_t,
             hero_s,
             end_safe,
@@ -317,7 +317,7 @@ impl Overview {
     }
 
     fn hero(&self, m: &Model) {
-        self.topi.set(m.mood);
+        self.kanban.set(m.mood);
         let home = m.home_fs();
         let full = home.is_some_and(|f| f.is_full());
         let Some(h) = &m.hx else {
@@ -364,11 +364,13 @@ impl Overview {
         let d = &m.dev;
         let h = &m.hist;
         if let Some(c) = &d.cpu {
-            set(&self.big.value, &format!("{:.0}%", c.total * 100.0));
+            let n = c.threads.len().max(1) as f64;
+            set(&self.big.value, &format!("{:.1} 核", c.total * n));
             let cap = format!(
-                "处理器 · 峰值 <span foreground=\"{}\">{:.0}%</span>",
+                "处理器在忙的核 · 共 {} 线程 · 峰值 <span foreground=\"{}\">{:.1} 核</span>",
+                c.threads.len(),
                 kit::pink(),
-                chart::peak(h, "cpu")
+                chart::peak(h, "cpu") / 100.0 * n
             );
             if self.big.caption.label() != cap {
                 self.big.caption.set_markup(&cap);
@@ -391,7 +393,7 @@ impl Overview {
             swap.set(
                 &s,
                 &format!(" / {}", bytes(x.swap_total)),
-                &format!("占 {pct:.0}%{note}"),
+                &format!("剩 {}{note}", bytes(x.swap_free)),
                 heavy,
             );
         }
@@ -402,14 +404,28 @@ impl Overview {
         {
             Some(g) => {
                 set(&gpu.key, "显卡");
-                let mut s = vec![g.name.clone()];
+                let mut s = Vec::new();
+                s.extend(g.power.map(|p| format!("{p:.0} W")));
                 s.extend(g.temp.map(|t| format!("{t:.0}°C")));
-                gpu.set(
-                    &format!("{:.0}", g.usage.unwrap_or(0.0) * 100.0),
-                    "%",
-                    &s.join(" · "),
-                    false,
-                );
+                s.extend(g.usage.map(|u| format!("忙 {:.0}%", u * 100.0)));
+                match (g.vram_used, g.vram_total) {
+                    (Some(u), Some(t)) => {
+                        set(&gpu.key, "显存");
+                        let (v, _) = split(&bytes(u));
+                        gpu.set(&v, &format!(" / {}", bytes(t)), &s.join(" · "), false);
+                    }
+                    _ => {
+                        let (v, u) = s
+                            .first()
+                            .map_or(("—".to_string(), String::new()), |x| split(x));
+                        gpu.set(
+                            &v,
+                            &format!(" {u}"),
+                            &s[1.min(s.len())..].join(" · "),
+                            false,
+                        );
+                    }
+                }
             }
             None => {
                 set(&gpu.key, "进程");
@@ -422,7 +438,7 @@ impl Overview {
             home.set(
                 &v,
                 &format!(" {u}"),
-                &format!("已用 {:.0}%", f.used_fraction() * 100.0),
+                &format!("剩余 · 共 {}", bytes(f.total)),
                 f.is_full(),
             );
         }
@@ -577,7 +593,7 @@ pub fn problem_row(ctx: &Rc<Ctx>, p: &Problem, with_tile: bool) -> gtk::Box {
     main.append(&kit::elabel(&sub.join(" · "), &["s"]));
     r.append(&main);
     let val = if p.kind == ProblemKind::SustainedCpu {
-        format!("{:.0}%", p.cpu_percent)
+        crate::hx::format::cores(p.cpu_percent)
     } else if p.kind == ProblemKind::Crashes {
         format!("{} 次", p.count)
     } else {

@@ -6,20 +6,17 @@
     <file compressed="true">style-dark.css</file>
     <file preprocess="xml-stripblanks">dots-light.svg</file>
     <file preprocess="xml-stripblanks">dots-dark.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-busy-head.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-busy-peek.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-busy.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-happy-head.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-happy-peek.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-happy.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-idle-head.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-idle-peek.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-idle.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-sleep-head.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-sleep-peek.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-sleep.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-worried-head.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-worried-peek.svg</file>
-    <file compressed="true" preprocess="xml-stripblanks">mascot/topi-worried.svg</file>
+    <file>mascot/idle.png</file>
+    <file>mascot/idle-head.png</file>
+    <file>mascot/busy.png</file>
+    <file>mascot/busy-head.png</file>
+    <file>mascot/happy.png</file>
+    <file>mascot/happy-head.png</file>
+    <file>mascot/annoyed.png</file>
+    <file>mascot/annoyed-head.png</file>
+    <file>mascot/worried.png</file>
+    <file>mascot/worried-head.png</file>
+    <file>mascot/sleep.png</file>
+    <file>mascot/sleep-head.png</file>
   </gresource>
 </gresources>

@@ -1,6 +1,6 @@
 # HX-Top agent notes
 
-Fork of nokyan/resources (GPL-3.0-or-later) for its data collectors only. Rust, GTK 4, libadwaita, built with meson. The whole interface is HX's own v7 "HXLoLi sheet" design with the mascot Topi (issue #19).
+Fork of nokyan/resources (GPL-3.0-or-later) for its data collectors only. Rust, GTK 4, libadwaita, built with meson. The whole interface is HX's own v7 "HXLoLi sheet" design with the HXLoLi blog mascot (看板娘, issue #19; real art since #21).
 
 ## Blacklist (red line)
 Never reintroduce upstream Resources UI, its components or its patterns. This covers ResPage-style pages and `.ui`/blueprint page templates, the stock `StackSidebar`, `ResGraph`/`GraphBox`/`DoubleGraphBox`, `PreferencesGroup`/`ActionRow`/`ExpanderRow` lists, the upstream app and process tables and dialogs (process info, process options, settings), its icons and screenshots. Every widget on screen is built in `src/ui/` from `kit.rs`, `chart.rs` and `mascot.rs` and styled by `data/resources/style.css`. Reusing upstream data collectors in `src/utils/` is fine; copying upstream widget code is not.
@@ -11,7 +11,7 @@ Never reintroduce upstream Resources UI, its components or its patterns. This co
 - `src/ui/window.rs`: dotted window, profile sidebar, the sheet with header and pages, and the refresh loop. A `hx-gather` thread produces one `Frame` per tick; the process analysis runs every tick while a page that lists processes is shown, else every 5th tick for the sidebar counts.
 - `src/ui/model.rs`: the latest frame, the series history (`chart::History`, 85 points per key) and the mood; `Ctx` is what pages may ask the window for (navigate, refresh, toast).
 - `src/ui/pages/`: one file per page, each implements `Page`. Device pages are tables (`devices.rs`) rendered by one `DevicePage` (`device.rs`).
-- `src/ui/dialogs.rs`: dialogs are drawn on the window overlay (scrim, 18 px card, Topi peeking over the top edge), not AdwDialog; `update.rs` holds the update dialogs wired to `hx::update`.
+- `src/ui/dialogs.rs`: dialogs are drawn on the window overlay (scrim, 18 px card, the mascot peeking over the top edge), not AdwDialog; `update.rs` holds the update dialogs wired to `hx::update`.
 
 ## Processes page
 - Built from the same `Analysis` as the overview and origins, so group totals and the Firefox grouping match.
@@ -23,7 +23,9 @@ Never reintroduce upstream Resources UI, its components or its patterns. This co
 - The page scans only when asked; leaving it cancels a scan and frees the result.
 
 ## Mascot
-- `data/resources/mascot/topi-<mood>{,-peek,-head}.svg`, 5 moods × 3 crops. `mascot.rs` decodes a picture only when shown, at twice its size, and caches it per size. The mood is the worst current state: problems or a filesystem over 90 % → worried, CPU over 80 % for 10 s → busy, nothing → happy, no data → sleep.
+- The HXLoLi blog's 看板娘 (brown-haired chibi girl in a lab coat), no invented name in the UI. `data/resources/mascot/<mood>.png` (bust, 400 px tall) and `<mood>-head.png` (224 px square), 6 moods, 256-colour PNGs written by `tools/mascot-art.py <source dir>`; the app icon PNGs in `data/icons/hicolor/` come from the same script. `mascot.rs` decodes a picture only when shown, at twice its size (capped at the stored size), and caches it.
+- Mood: idle normal, busy CPU over 80 % for 10 s or downloading, happy all clear, worried problems / a filesystem over 90 % / confirm, annoyed refused or failed (kill refused, update failed), sleep window in the background for 60 s or no data.
+- Values: show concrete units (cores, GB used / free, W, MHz, Wh, time left); a percent only as a secondary hint (`hx::format::cores`, `hours_min`).
 
 ## Demo switches for headless screenshots (never answered)
 `HX_TOP_STORAGE_DEMO=scan|confirm`, `HX_TOP_UPDATE_DEMO=available|downloading|done` (a made-up release), `HX_TOP_DIALOG_DEMO=kill|about`.
