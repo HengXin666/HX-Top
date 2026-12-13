@@ -61,8 +61,8 @@ std::optional<std::string> cpuModel(std::string_view cpuinfo) {
 }
 
 Machine read() {
-    auto osRelease =
-        std::filesystem::exists("/etc/os-release") ? readFile("/etc/os-release") : readFile("/usr/lib/os-release");
+    auto osRelease = std::filesystem::exists("/etc/os-release") ? readFile("/etc/os-release")
+                                                                 : readFile("/usr/lib/os-release");
     return Machine{
         std::string(trim(readFile("/proc/sys/kernel/hostname"))),
         osName(osRelease).value_or(""),
@@ -71,7 +71,8 @@ Machine read() {
 }
 
 std::optional<double> uptimeSecs() {
-    auto words = format::splitWs(readFile("/proc/uptime"));
+    auto text = readFile("/proc/uptime");
+    auto words = format::splitWs(text);
     if (words.empty())
         return std::nullopt;
     try {

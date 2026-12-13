@@ -10,6 +10,4 @@ AppInfo::AppInfo(QObject *parent) : QObject(parent) {
     cpu_ = QString::fromStdString(m.cpu);
 }
 
-QString AppInfo::version() const {
-    return QString::fromLatin1(hx::kVersion);
-}
+QString AppInfo::version() const { return QString::fromLatin1(hx::kVersion); }

@@ -5,6 +5,14 @@
 #include "hx_version.h"
 
 namespace hx::cli {
+
+int runSnapshot(Args, bool);
+int runProblems(Args, bool);
+int runExplain(Args, bool);
+int runKillGroup(Args, bool);
+int runStorage(Args, bool);
+int runUpdate(Args, bool);
+
 namespace {
 
 int runVersion(Args, bool) {
@@ -21,13 +29,31 @@ int runVersion(Args, bool) {
 }
 
 constexpr Command kCommands[] = {
+    {"snapshot", "  snapshot [--sample-ms N]       every process with its source, workspace, ports and rule", runSnapshot},
+    {"problems", "  problems [--sample-ms N]       idle-but-heavy, duplicates, sustained CPU, repeated crashes",
+     runProblems},
+    {"explain", "  explain <pid>                  what a process is, who started it, whether it is safe to close",
+     runExplain},
+    {"kill-group",
+     "  kill-group <id> [--grace-secs N] [--dry-run]\n"
+     "                                 SIGTERM a group's endable members, SIGKILL them after the grace period",
+     runKillGroup},
+    {"storage",
+     "  storage df                     real filesystems with size, used and free\n"
+     "  storage scan <path> [--depth N] [--top N]\n"
+     "                                 sizes on disk under path, one filesystem, largest first\n"
+     "  storage suggest [<path>]       what could be cleaned, with risk and whether it comes back by itself\n"
+     "  storage clean <id...> [--yes] [--permanent]\n"
+     "                                 remove suggestions by id; without --yes only lists them;\n"
+     "                                 moves to the trash unless --permanent (safe caches only)",
+     runStorage},
+    {"update",
+     "  update [--check]               check GitHub for a newer AppImage (--check) or install it in place", runUpdate},
     {"version", "  version                        HX-Top version and what machine it runs on", runVersion},
 };
 
 } // namespace
 
-std::span<const Command> commands() {
-    return kCommands;
-}
+std::span<const Command> commands() { return kCommands; }
 
 } // namespace hx::cli

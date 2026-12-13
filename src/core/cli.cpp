@@ -63,8 +63,6 @@ long long opt(Args args, std::string_view name, long long fallback) {
     throw UsageError(std::string(name) + " needs a number");
 }
 
-bool has(Args args, std::string_view flag) {
-    return std::find(args.begin(), args.end(), flag) != args.end();
-}
+bool has(Args args, std::string_view flag) { return std::find(args.begin(), args.end(), flag) != args.end(); }
 
 } // namespace hx::cli

@@ -2,12 +2,33 @@
 configure_file(version.h.in ${CMAKE_CURRENT_BINARY_DIR}/hx_version.h @ONLY)
 
 add_library(hxcore STATIC
+    analysis.cpp analysis.h
     cli.cpp cli.h
+    cli_procs.cpp
+    collector.cpp collector.h
     commands.cpp
     format.cpp format.h
     json.cpp json.h
+    kill.cpp kill.h
     machine.cpp machine.h
+    origin.cpp origin.h
+    paths.cpp paths.h
+    ports.cpp ports.h
+    problems.cpp problems.h
+    procfs.cpp procfs.h
+    rules.cpp rules.h
+    run.cpp run.h
+    update.cpp update.h
+    update_cli.cpp
+    views.cpp views.h
+    storage/clean.cpp storage/clean.h
+    storage/cli.cpp
+    storage/mounts.cpp storage/mounts.h
+    storage/rules.cpp storage/rules.h
+    storage/scan.cpp storage/scan.h
+    storage/suggest.cpp storage/suggest.h
+    storage/tree.cpp
 )
 target_include_directories(hxcore PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(hxcore PUBLIC Qt6::Core Qt6::DBus Qt6::Network)
-target_compile_options(hxcore PRIVATE -Wall -Wextra)
+target_compile_options(hxcore PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
