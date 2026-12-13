@@ -7,6 +7,7 @@ on:
     paths:
       - "build-aux/appimage/**"
       - ".github/workflows/release.yml"
+      - "CMakeLists.txt"
   workflow_dispatch:
 
 permissions:
@@ -15,33 +16,31 @@ permissions:
 jobs:
   appimage:
     runs-on: ubuntu-latest
-    # The AppImage needs a glibc no older than this image's (2.43); libadwaita 1.8 rules out older distros
+    # The AppImage needs a glibc no older than this image's
     container: ubuntu:26.04
     steps:
       - name: Build dependencies
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential ca-certificates curl git file meson ninja-build pkg-config gettext \
-            libglib2.0-bin libgtk-4-dev libadwaita-1-dev libsoup-3.0-dev desktop-file-utils \
-            librsvg2-bin librsvg2-common python3
+            build-essential ca-certificates curl git file cmake ninja-build pkg-config \
+            qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-declarative-dev-tools qt6-tools-dev \
+            qt6-wayland qt6-wayland-dev qt6-svg-dev libgl-dev libfuse2t64 \
+            qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+            qml6-module-qtquick-shapes qml6-module-qtquick-window qml6-module-qtquick-templates \
+            qml6-module-qtqml-workerscript
           ldd --version | head -1
       - uses: actions/checkout@v4
-      - name: Rust
-        run: |
-          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Build AppImage
         env:
           HX_APPIMAGE_WORK: ${{ runner.temp }}/appimage
           HX_APPIMAGE_UPDATE_INFO: gh-releases-zsync|HengXin666|HX-Top|latest|HX-Top-*x86_64.AppImage.zsync
         run: |
-          # linuxdeploy-plugin-gtk copies this dir; Ubuntu ships GTK 4 without loadable modules
-          mkdir -p "$(pkg-config --variable=libdir gtk4)/gtk-4.0"
           build-aux/appimage/build-appimage.sh dist
           ls -la dist
           app=$(ls dist/HX-Top-*-x86_64.AppImage)
-          "$app" --appimage-updateinformation
+          APPIMAGE_EXTRACT_AND_RUN=1 "$app" --appimage-updateinformation
+          APPIMAGE_EXTRACT_AND_RUN=1 "$app" --json version
           APPIMAGE_EXTRACT_AND_RUN=1 "$app" --json snapshot --sample-ms 0 > /dev/null
           test -s "$app.zsync"
           if [ "${GITHUB_REF_TYPE}" = tag ]; then

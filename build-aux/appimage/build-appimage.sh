@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Builds HX-Top-<version>-x86_64.AppImage: meson installs to an AppDir, linuxdeploy with the GTK plugin collects libraries, appimagetool packs it
+# Builds HX-Top-<version>-x86_64.AppImage: CMake installs to an AppDir, linuxdeploy with the Qt plugin collects Qt, QML modules and libraries, appimagetool packs it
 # Usage: build-aux/appimage/build-appimage.sh [output dir]
 # Env:
 #   HX_APPIMAGE_WORK         build dir and AppDir; default /tmp/hx-top-appimage/<hash of the source path>, so worktrees never share one
 #   HX_APPIMAGE_TOOLS        tool cache, default /tmp/hx-appimage-tools
 #   HX_APPIMAGE_UPDATE_INFO  update information to embed (the release workflow passes gh-releases-zsync|...); also writes <AppImage>.zsync
+#   QMAKE                    qmake of the Qt to bundle; default qmake6, else qmake
 # The AppImage needs a glibc no older than the build machine's
 set -euo pipefail
 
@@ -23,56 +24,47 @@ fetch() {
     chmod +x "$TOOLS/$1"
 }
 fetch linuxdeploy-x86_64.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-fetch linuxdeploy-plugin-gtk.sh https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh
+fetch linuxdeploy-plugin-qt-x86_64.AppImage https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
 fetch appimagetool-x86_64.AppImage https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
 
 # A build dir set up from another source tree would package that tree's code
-if [ -f "$BUILD/meson-info/meson-info.json" ]; then
-    built_from=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["directories"]["source"])' "$BUILD/meson-info/meson-info.json")
-    if [ "$(realpath "$built_from")" != "$ROOT" ]; then
-        echo "build dir $BUILD was set up from $built_from, not $ROOT; starting it over" >&2
-        rm -rf "$BUILD"
-    fi
+if [ -f "$BUILD/CMakeCache.txt" ] && ! grep -qx "CMAKE_HOME_DIRECTORY:INTERNAL=$ROOT" "$BUILD/CMakeCache.txt"; then
+    echo "build dir $BUILD belongs to another source tree; starting it over" >&2
+    rm -rf "$BUILD"
 fi
-if [ ! -f "$BUILD/build.ninja" ]; then
-    meson setup "$BUILD" "$ROOT" --prefix=/usr --buildtype=release -Dprofile=default
-fi
-meson compile -C "$BUILD"
-VERSION=$(meson introspect --projectinfo "$BUILD" | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')
+cmake -S "$ROOT" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF >/dev/null
+cmake --build "$BUILD"
+VERSION=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' "$BUILD/CMakeCache.txt")
 
 rm -rf "$APPDIR"
-DESTDIR=$APPDIR meson install -C "$BUILD" --no-rebuild >/dev/null
-
-# Untouched copies of our own binaries, put back after linuxdeploy (see prune-appdir.py)
-rm -rf "$WORK/pristine"
-mkdir -p "$WORK/pristine"
-cp -a "$APPDIR/usr/bin" "$APPDIR/usr/libexec" "$WORK/pristine/"
+DESTDIR=$APPDIR cmake --install "$BUILD" >/dev/null
 
 export PATH=$TOOLS:$PATH
 export APPIMAGE_EXTRACT_AND_RUN=1
-export DEPLOY_GTK_VERSION=4
-# linuxdeploy's strip cannot read the .relr.dyn sections of Arch libraries
 export NO_STRIP=1
+export QMAKE=${QMAKE:-$(command -v qmake6 || command -v qmake)}
+export QML_SOURCES_PATHS=$ROOT/qml
+# Wayland and X11 both; the Wayland platform plugin names differ between Qt versions
+QT_PLUGINS=$("$QMAKE" -query QT_INSTALL_PLUGINS)
+EXTRA_PLATFORM_PLUGINS=$(cd "$QT_PLUGINS/platforms" && ls libqwayland*.so 2>/dev/null | paste -sd';' || true)
+export EXTRA_PLATFORM_PLUGINS
+export EXTRA_QT_MODULES="waylandclient;svg"
 EXCLUDES=()
-# Same list as HOST_ONLY in prune-appdir.py
-for pat in 'libGL*' 'libEGL*' 'libGLX*' 'libGLdispatch*' 'libOpenGL*' 'libvulkan*' 'libnvidia*' 'libcuda*' 'libgbm*' 'libdrm*'; do
+for pat in 'libGL*' 'libEGL*' 'libGLX*' 'libGLdispatch*' 'libOpenGL*' 'libvulkan*' 'libnvidia*' 'libcuda*' 'libgbm*' 'libdrm*' 'libwayland-client*' 'libwayland-egl*' 'libwayland-cursor*'; do
     EXCLUDES+=(--exclude-library "$pat")
 done
 cd "$WORK"
 "$TOOLS/linuxdeploy-x86_64.AppImage" --appdir "$APPDIR" \
     --executable "$APPDIR/usr/bin/hx-top" \
-    --deploy-deps-only "$APPDIR/usr/libexec/hx-top" \
     --desktop-file "$APPDIR/usr/share/applications/$APP_ID.desktop" \
     --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APP_ID.png" \
-    "${EXCLUDES[@]}" --plugin gtk
+    "${EXCLUDES[@]}" --plugin qt
 
-python3 "$HERE/prune-appdir.py" "$APPDIR" "$WORK/pristine"
 rm -f "$APPDIR/AppRun" "$APPDIR/AppRun.wrapped"
 install -m 755 "$HERE/AppRun" "$APPDIR/AppRun"
 cp "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APP_ID.png" "$APPDIR/.DirIcon"
 
 OUTPUT=$OUT_DIR/HX-Top-$VERSION-x86_64.AppImage
-# Pack with appimagetool directly: another linuxdeploy pass would patchelf the restored files again
 UPDATE_ARGS=()
 if [ -n "${HX_APPIMAGE_UPDATE_INFO-}" ]; then
     UPDATE_ARGS=(-u "$HX_APPIMAGE_UPDATE_INFO")

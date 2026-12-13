@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>@app-id@</id>
+  <id>com.hengxin666.HXTop</id>
   <name>HX-Top</name><!--Translators: The summary should be 35 characters or less according to Flathub appstream guidelines-->
   <summary>See which processes need handling</summary>
   <metadata_license>CC0-1.0</metadata_license>
@@ -15,7 +15,7 @@
   </recommends>
   <description>
     <p>
-      HX-Top is a task manager that shows at a glance which processes need handling, what each one is and who started it. It is a fork of Resources by nokyan.
+      HX-Top is a task manager that shows at a glance which processes need handling, what each one is and who started it.
     </p>
     <ul>
       <li>Overview of CPU, memory, GPU, storage and network</li>
@@ -32,8 +32,7 @@
   <developer id="com.hengxin666">
     <name translate="no">HengXin666</name>
   </developer>
-  <translation type="gettext">@gettext-package@</translation>
-  <launchable type="desktop-id">@app-id@.desktop</launchable>
+  <launchable type="desktop-id">com.hengxin666.HXTop.desktop</launchable>
   <branding>
     <color type="primary" scheme_preference="light">#94c4ff</color>
     <color type="primary" scheme_preference="dark">#2d5e9a</color>
@@ -53,6 +52,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.0" date="2026-12-14">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.0</url>
+      <description translate="no">
+        <p>Rewritten in C++20 with a Qt 6 / QML interface: lower idle CPU and memory, a frameless window in the same HXLoLi sheet design, and the same JSON command line.</p>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-13">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.2.1</url>
       <description translate="no">
@@ -62,7 +67,7 @@
     <release version="0.2.0" date="2026-12-13">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.2.0</url>
       <description translate="no">
-        <p>The whole interface is redrawn in the v7 "HXLoLi sheet" design with a mascot: a dotted page, a profile sidebar and every page on one rounded sheet. Nothing of the upstream Resources interface is left. New app icon.</p>
+        <p>The whole interface is redrawn in the v7 "HXLoLi sheet" design with a mascot: a dotted page, a profile sidebar and every page on one rounded sheet. New app icon.</p>
       </description>
     </release>
     <release version="0.1.1" date="2026-12-13">

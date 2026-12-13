@@ -5,9 +5,6 @@ Type=Application
 Exec=hx-top
 Terminal=false
 Categories=System;
-# Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 Keywords=System;HXTop;Resources;Monitor;Processes;Usage;Task;Manager;CPU;RAM;Memory;GPU;Performance;Power;Battery;
-# Translators: Do NOT translate or transliterate this text (this is an icon file name)!
-Icon=@icon@
+Icon=com.hengxin666.HXTop
 StartupNotify=true
-X-Purism-FormFactor=Workstation;Mobile;

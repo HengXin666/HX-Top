@@ -88,3 +88,10 @@ qt_add_resources(hx-top icons PREFIX /icons BASE data/icons/hicolor FILES
 qt_add_resources(hx-top mascot PREFIX /assets BASE data/mascot FILES
     data/mascot/head-calm.png data/mascot/head-busy.png data/mascot/head-happy.png
     data/mascot/head-alert.png data/mascot/head-concerned.png data/mascot/head-sleepy.png)
+install(FILES data/${HX_APP_ID}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES data/${HX_APP_ID}.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+foreach(size 16 24 32 48 64 128 256 512)
+    install(FILES data/icons/hicolor/${size}x${size}/${HX_APP_ID}.png
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps)
+endforeach()
+install(FILES data/icons/${HX_APP_ID}-symbolic.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/symbolic/apps)
