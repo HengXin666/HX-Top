@@ -1,0 +1,6 @@
+#pragma once
+
+namespace hx {
+inline constexpr const char *kVersion = "@PROJECT_VERSION@";
+inline constexpr const char *kAppId = "@HX_APP_ID@";
+} // namespace hx

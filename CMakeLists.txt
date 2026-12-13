@@ -1,0 +1,55 @@
+cmake_minimum_required(VERSION 3.25)
+project(hx-top VERSION 0.3.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+
+set(HX_APP_ID com.hengxin666.HXTop)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 DBus Network Test)
+qt_standard_project_setup(REQUIRES 6.5)
+qt_policy(SET QTP0004 NEW)
+
+add_subdirectory(src/core)
+
+# hx-top: the CLI dispatch, then the QML GUI (module HXTop: C++ services in src/app, QML under qml/)
+qt_add_executable(hx-top src/app/main.cpp)
+set(HX_QML_SINGLETONS qml/Theme.qml qml/PageRegistry.qml)
+set_source_files_properties(${HX_QML_SINGLETONS} PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+qt_add_qml_module(hx-top
+    URI HXTop
+    VERSION 1.0
+    # A page is one file in qml/pages plus one entry in qml/PageRegistry.qml
+    QML_FILES
+        ${HX_QML_SINGLETONS}
+        qml/Main.qml
+        qml/TitleBar.qml
+        qml/Sidebar.qml
+        qml/components/Card.qml
+        qml/components/HxButton.qml
+        qml/components/PageHeader.qml
+        qml/pages/PlaceholderPage.qml
+    SOURCES
+        src/app/AppInfo.cpp src/app/AppInfo.h
+        src/app/PollingService.cpp src/app/PollingService.h
+)
+target_include_directories(hx-top PRIVATE src/app)
+target_link_libraries(hx-top PRIVATE hxcore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+target_compile_options(hx-top PRIVATE -Wall -Wextra)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
+
+include(GNUInstallDirs)
+install(TARGETS hx-top RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+qt_add_resources(hx-top mascot PREFIX /assets BASE data/mascot FILES
+    data/mascot/head-calm.png data/mascot/head-busy.png data/mascot/head-happy.png
+    data/mascot/head-alert.png data/mascot/head-concerned.png data/mascot/head-sleepy.png)
