@@ -1,0 +1,61 @@
+// Colours, sizes and fonts; follows the system light/dark scheme unless `mode` says otherwise
+pragma Singleton
+import QtQuick
+
+QtObject {
+    id: t
+    // "system", "light" or "dark"
+    property string mode: "system"
+    readonly property bool dark: mode === "dark" || (mode === "system" && Qt.styleHints.colorScheme !== Qt.ColorScheme.Light)
+
+    function pick(d, l) { return dark ? d : l }
+
+    // surfaces, back to front
+    readonly property color window: pick("#141218", "#f4eee9")
+    readonly property color dots: pick("#25212b", "#e4d9d2")
+    readonly property color sheet: pick("#1b1820", "#fffcfa")
+    readonly property color surface: pick("#221e27", "#ffffff")
+    readonly property color surfaceHi: pick("#2b2631", "#f7eff4")
+    readonly property color line: pick("#342e3b", "#eadfe5")
+    readonly property color text: pick("#f4eff6", "#2a2230")
+    readonly property color textDim: pick("#b9afc1", "#64596b")
+    readonly property color textFaint: pick("#867b8f", "#9a8ea1")
+
+    // blog and mascot palette; the *Ink variants are for text on the page background
+    readonly property color pink: "#ff88ff"
+    readonly property color pinkInk: pick("#ff9cff", "#c23fc2")
+    readonly property color textOnPink: "#2a0f2e"
+    readonly property color violet: pick("#bc8cff", "#8656d8")
+    readonly property color sky: pick("#58c4ff", "#1c8ccc")
+    readonly property color polka: pick("#8fb9e0", "#4d7eaf")
+    readonly property color brown: pick("#cf9367", "#99603d")
+    readonly property color cream: pick("#f3c775", "#b5832a")
+    readonly property color good: pick("#62d095", "#2c9a5f")
+    readonly property color warn: pick("#f3b25e", "#b8741f")
+    readonly property color danger: pick("#ff5f7e", "#d43a57")
+
+    // one hue per device kind, used by charts, tiles and the sidebar
+    readonly property var series: ({
+        cpu: pink, gpu: violet, mem: sky, swap: polka, disk: brown, net: polka, bat: cream
+    })
+
+    readonly property int radiusSm: 8
+    readonly property int radius: 12
+    readonly property int radiusLg: 18
+    readonly property int windowRadius: 16
+    readonly property string fontFamily: "Noto Sans CJK SC"
+    readonly property string monoFamily: "JetBrains Mono"
+    readonly property int durFast: 120
+    readonly property int durMed: 200
+
+    // stroke icons, 24 x 24 SVG paths
+    readonly property var icon: ({
+        minimize: "M5 12h14",
+        maximize: "M6 6h12v12H6z",
+        restore: "M8 8h10v10H8z M6 16V6h10",
+        close: "M6 6l12 12 M18 6L6 18",
+        search: "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M16.5 16.5L21 21",
+        chevronRight: "M9 6l6 6-6 6",
+        chevronDown: "M6 9l6 6 6-6"
+    })
+}
