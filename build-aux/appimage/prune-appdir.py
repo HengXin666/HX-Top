@@ -20,7 +20,8 @@ DROP = ["lib/gtk-4.0", "lib/girepository-1.0", "lib/gdk-pixbuf-2.0/2.10.0/loader
 # GPU drivers and their loaders come from the host; the plugin's own linuxdeploy pass ignores --exclude-library
 HOST_ONLY = ["libGL*", "libEGL*", "libGLX*", "libGLdispatch*", "libOpenGL*", "libvulkan*", "libnvidia*", "libcuda*",
              "libgbm*", "libdrm*"]
-SYSTEM_LIBS = [Path("/usr/lib"), Path("/usr/lib64")]
+# Arch and Fedora, then Debian and Ubuntu multiarch
+SYSTEM_LIBS = [Path("/usr/lib"), Path("/usr/lib64"), Path("/usr/lib/x86_64-linux-gnu"), Path("/lib/x86_64-linux-gnu")]
 
 
 def is_elf(p: Path) -> bool:
