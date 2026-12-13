@@ -234,9 +234,12 @@ pub fn install(window: &MainWindow) {
     let overview = ResHxPage::new(HxPageKind::Overview);
     let problems = ResHxPage::new(HxPageKind::Problems);
     let origins = ResHxPage::new(HxPageKind::Origins);
+    // the Storage page runs nothing until its scan button is pressed
+    let storage = ResHxPage::new(HxPageKind::Storage);
     window.add_page(&overview, HxPageKind::Overview.title(), "");
     window.add_page(&problems, HxPageKind::Problems.title(), "");
     window.add_page(&origins, HxPageKind::Origins.title(), "");
+    window.add_page(&storage, HxPageKind::Storage.title(), "");
     if let Some(o) = overview.overview() {
         let weak = window.downgrade();
         o.more_button.connect_clicked(move |_| {

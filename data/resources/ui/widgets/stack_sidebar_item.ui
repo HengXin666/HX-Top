@@ -4,8 +4,8 @@
     <style>
       <class name="sidebar-item"/>
     </style>
-    <property name="margin-top">12</property>
-    <property name="margin-bottom">12</property>
+    <property name="margin-top">10</property>
+    <property name="margin-bottom">10</property>
     <property name="margin-start">8</property>
     <property name="margin-end">8</property>
     <property name="child">
@@ -28,6 +28,28 @@
                 <property name="ellipsize">end</property>
               </object>
             </child>
+            <child>
+              <object class="GtkLabel" id="value_label">
+                <property name="xalign">1</property>
+                <property name="visible">0</property>
+                <style>
+                  <class name="hx-num"/>
+                  <class name="sidebar-value"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="meta_label">
+            <property name="xalign">0</property>
+            <property name="hexpand">1</property>
+            <property name="ellipsize">end</property>
+            <property name="visible">0</property>
+            <style>
+              <class name="hx-meta"/>
+              <class name="sidebar-meta"/>
+            </style>
           </object>
         </child>
         <child>
@@ -63,7 +85,7 @@
               <class name="small-graph"/>
             </style>
             <property name="overflow">hidden</property>
-            <property name="height-request">80</property>
+            <property name="height-request">52</property>
           </object>
         </child>
       </object>

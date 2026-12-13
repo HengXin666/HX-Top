@@ -87,6 +87,7 @@ pub fn render(page: &ResHxPage, data: Rc<HxData>) {
         }
         HxPageKind::Problems => render_problems(page, &data),
         HxPageKind::Origins => render_origins(page, &data),
+        HxPageKind::Storage => {}
     }
 }
 

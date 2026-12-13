@@ -96,6 +96,20 @@ headerbar .title {
   color: var(--hx-text-faint);
 }
 
+/* sidebar tiles: live value right of the name, one faint meta line under it */
+.sidebar-value {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sidebar-meta {
+  margin-top: -2px;
+}
+
+.navigation-sidebar > row:selected .sidebar-meta {
+  color: var(--hx-text-dim);
+}
+
 /* buttons */
 button {
   border-radius: var(--hx-radius-sm);
@@ -200,6 +214,44 @@ button.hx-link {
 .small-graph {
   background-color: var(--hx-surface-1);
   border-radius: 10px;
+}
+
+/* pill bars: storage usage and the explore list's proportions */
+progressbar.hx-bar > trough {
+  min-height: 6px;
+  border-radius: 999px;
+  background-color: var(--hx-surface-2);
+}
+
+progressbar.hx-bar > trough > progress {
+  min-height: 6px;
+  border-radius: 999px;
+  background-color: var(--hx-accent-bg);
+}
+
+progressbar.hx-bar.hx-bar-thin > trough,
+progressbar.hx-bar.hx-bar-thin > trough > progress {
+  min-height: 3px;
+}
+
+progressbar.hx-bar.hx-bar-full > trough > progress {
+  background-color: var(--hx-destructive);
+}
+
+.hx-text-alert {
+  color: var(--hx-destructive);
+}
+
+button.hx-crumb {
+  padding: 2px 6px;
+  min-height: 0;
+  font-size: 12px;
+  color: var(--hx-text-dim);
+}
+
+button.hx-crumb.hx-crumb-current {
+  color: var(--hx-accent);
+  font-weight: 600;
 }
 
 /* problems: severity as a colored chip and a left bar on the row */

@@ -13,6 +13,9 @@ pub mod hx_overview;
 pub mod hx_overview_parts;
 pub mod hx_page;
 pub mod hx_render;
+pub mod hx_storage;
+pub mod hx_storage_clean;
+pub mod hx_storage_parts;
 pub mod memory;
 pub mod network;
 pub mod npu;
@@ -21,15 +24,16 @@ pub mod processes;
 const OVERVIEW_PRIMARY_ORD: u32 = 0;
 const PROBLEMS_PRIMARY_ORD: u32 = 1;
 const ORIGINS_PRIMARY_ORD: u32 = 2;
-const APPLICATIONS_PRIMARY_ORD: u32 = 3;
-const PROCESSES_PRIMARY_ORD: u32 = 4;
-const CPU_PRIMARY_ORD: u32 = 5;
-const MEMORY_PRIMARY_ORD: u32 = 6;
-const GPU_PRIMARY_ORD: u32 = 7;
-const NPU_PRIMARY_ORD: u32 = 8;
-const DRIVE_PRIMARY_ORD: u32 = 9;
-const NETWORK_PRIMARY_ORD: u32 = 10;
-const BATTERY_PRIMARY_ORD: u32 = 11;
+const STORAGE_PRIMARY_ORD: u32 = 3;
+const APPLICATIONS_PRIMARY_ORD: u32 = 4;
+const PROCESSES_PRIMARY_ORD: u32 = 5;
+const CPU_PRIMARY_ORD: u32 = 6;
+const MEMORY_PRIMARY_ORD: u32 = 7;
+const GPU_PRIMARY_ORD: u32 = 8;
+const NPU_PRIMARY_ORD: u32 = 9;
+const DRIVE_PRIMARY_ORD: u32 = 10;
+const NETWORK_PRIMARY_ORD: u32 = 11;
+const BATTERY_PRIMARY_ORD: u32 = 12;
 const MAX_SPEED_LENGTH: u32 = 12; // e.g. "123.45 MiB/s"
 const MAX_STORAGE_LENGTH: u32 = 10; // e.g. "123.45 MiB"
 const MAX_PERCENTAGE_LENGTH: u32 = 7; // e.g. "100.0 %"

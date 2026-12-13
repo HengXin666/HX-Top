@@ -34,6 +34,12 @@ mod imp {
         #[template_child]
         pub usage_label: TemplateChild<gtk::Label>,
         #[template_child]
+        pub value_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub meta_label: TemplateChild<gtk::Label>,
+        /// Live value and meta line are set; the upstream usage and detail lines stay hidden
+        pub has_info: Cell<bool>,
+        #[template_child]
         pub progress_bar: TemplateChild<gtk::ProgressBar>,
         #[template_child]
         pub graph: TemplateChild<ResGraph>,
@@ -140,6 +146,9 @@ mod imp {
                 graph: Default::default(),
                 detail_label: Default::default(),
                 usage_label: Default::default(),
+                value_label: Default::default(),
+                meta_label: Default::default(),
+                has_info: Default::default(),
                 name: Default::default(),
                 detail: Default::default(),
                 subtitle: Default::default(),
@@ -221,7 +230,7 @@ impl ResStackSidebarItem {
         this.imp()
             .graph
             .set_locked_max_y(locked_max_y.then_some(1.0));
-        this.imp().graph.set_height_request(64);
+        this.imp().graph.set_height_request(52);
 
         this.imp().detail_label.set_visible(!detail.is_empty());
 
@@ -242,11 +251,29 @@ impl ResStackSidebarItem {
     }
 
     pub fn set_usage_label_visible(&self, visible: bool) {
-        self.imp().usage_label.set_visible(visible);
+        let imp = self.imp();
+        imp.usage_label.set_visible(visible && !imp.has_info.get());
     }
 
     pub fn set_detail_label_visible(&self, visible: bool) {
-        self.imp().detail_label.set_visible(visible);
+        let imp = self.imp();
+        imp.detail_label.set_visible(visible && !imp.has_info.get());
+    }
+
+    /// Main value right of the name and one meta line under it; labels are only touched on change
+    pub fn set_info(&self, value: &str, meta: &str) {
+        let imp = self.imp();
+        if !imp.has_info.replace(true) {
+            imp.usage_label.set_visible(false);
+            imp.detail_label.set_visible(false);
+        }
+        for (label, text) in [(&imp.value_label, value), (&imp.meta_label, meta)] {
+            if label.label() != text {
+                label.set_label(text);
+                label.set_tooltip_text((!text.is_empty()).then_some(text));
+            }
+            label.set_visible(!text.is_empty());
+        }
     }
 
     pub fn primary_ord(&self) -> u32 {

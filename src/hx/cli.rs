@@ -1,4 +1,4 @@
-//! Headless entry: `hx-top --json snapshot|problems|explain <pid>|kill-group <id>`, runs before any GTK init
+//! Headless entry: `hx-top --json snapshot|problems|explain <pid>|kill-group <id>|storage ...`, runs before any GTK init
 
 use std::io::Write;
 use std::thread::sleep;
@@ -12,7 +12,7 @@ use super::origin::RepoCache;
 use super::views::{self, ChainLink, ExplainView, ProblemsView, SCHEMA, SnapshotView};
 use super::{Analysis, kill, problems, rules};
 
-const COMMANDS: [&str; 4] = ["snapshot", "problems", "explain", "kill-group"];
+const COMMANDS: [&str; 5] = ["snapshot", "problems", "explain", "kill-group", "storage"];
 
 const USAGE: &str = "usage: hx-top --json <command>
   snapshot [--sample-ms N]       every process with its source, workspace, ports and rule
@@ -20,6 +20,10 @@ const USAGE: &str = "usage: hx-top --json <command>
   explain <pid>                  what a process is, who started it, whether it is safe to close
   kill-group <id> [--grace-secs N] [--dry-run]
                                  SIGTERM a group's endable members, SIGKILL them after the grace period";
+
+fn usage() -> String {
+    format!("{USAGE}\n{}", super::storage::cli::USAGE)
+}
 
 /// Some(exit code) when argv asked for the CLI, None to start the GUI
 pub fn try_run(args: &[String]) -> Option<i32> {
@@ -32,7 +36,7 @@ pub fn try_run(args: &[String]) -> Option<i32> {
     let json_flag = args.iter().any(|a| a == "--json");
     let Some(cmd) = rest.first().filter(|c| COMMANDS.contains(c)) else {
         if json_flag {
-            eprintln!("{USAGE}");
+            eprintln!("{}", usage());
             return Some(2);
         }
         return None;
@@ -40,7 +44,7 @@ pub fn try_run(args: &[String]) -> Option<i32> {
     Some(match run(cmd, &rest[1..]) {
         Ok(code) => code,
         Err(msg) => {
-            eprintln!("hx-top: {msg}\n{USAGE}");
+            eprintln!("hx-top: {msg}\n{}", usage());
             2
         }
     })
@@ -56,7 +60,7 @@ fn opt<T: std::str::FromStr>(args: &[&str], name: &str, default: T) -> Result<T,
     }
 }
 
-fn print<T: Serialize>(v: &T) -> i32 {
+pub(crate) fn print<T: Serialize>(v: &T) -> i32 {
     let mut out = std::io::stdout().lock();
     match serde_json::to_writer(&mut out, v) {
         Ok(()) => {
@@ -159,6 +163,7 @@ fn run(cmd: &str, args: &[&str]) -> Result<i32, String> {
             });
             Ok(code)
         }
+        "storage" => super::storage::cli::run(args),
         _ => unreachable!("filtered by COMMANDS"),
     }
 }
