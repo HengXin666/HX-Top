@@ -116,6 +116,7 @@ fn gpu_npu_usage_string(
     elements.join(" · ").to_string()
 }
 
+pub mod device_groups;
 pub mod dialogs;
 pub mod hx_chrome;
 pub mod hx_driver;

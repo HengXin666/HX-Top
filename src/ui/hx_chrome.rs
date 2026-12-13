@@ -40,7 +40,7 @@ fn brand(menu: Option<gtk::gio::MenuModel>) -> gtk::MenuButton {
     let tile = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     tile.add_css_class("hx-app-tile");
     tile.set_valign(gtk::Align::Center);
-    let icon = gtk::Image::from_icon_name("system-processes-symbolic");
+    let icon = gtk::Image::from_icon_name("hx-layers-symbolic");
     icon.set_pixel_size(20);
     icon.set_hexpand(true);
     icon.set_halign(gtk::Align::Center);
@@ -163,6 +163,7 @@ fn retitle(window: &glib::WeakRef<MainWindow>, page: &gtk::Widget) {
         .build();
     header.set_show_title(false);
     let head = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+    head.add_css_class("hx-head");
     head.set_valign(gtk::Align::Center);
     head.append(&label);
     let content = page

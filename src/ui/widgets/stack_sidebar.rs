@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use crate::utils::settings::SETTINGS;
 
 use super::stack_sidebar_item::ResStackSidebarItem;
+use crate::ui::device_groups;
 
 mod imp {
     use std::{
@@ -36,6 +37,8 @@ mod imp {
         pub items: RefCell<HashMap<String, ResStackSidebarItem>>,
         /// Last value and meta line per tab id, kept across repopulation
         pub infos: RefCell<HashMap<String, (String, String)>>,
+        /// The device page each kind's sidebar line opens
+        pub current: RefCell<HashMap<&'static str, gtk::Widget>>,
 
         pub populating: Cell<bool>,
     }
@@ -49,6 +52,7 @@ mod imp {
                 rows: Default::default(),
                 items: Default::default(),
                 infos: Default::default(),
+                current: Default::default(),
                 populating: Default::default(),
             }
         }
@@ -162,8 +166,9 @@ impl ResStackSidebar {
                 .content()
                 .unwrap();
 
+            let kind = device_groups::kind(&child.property::<String>("tab_id"));
             let sidebar_item = ResStackSidebarItem::new(
-                child.property("tab_name"),
+                kind.map_or_else(|| child.property("tab_name"), |(_, name)| name.to_string()),
                 child.property("icon"),
                 child.property("tab_detail_string"),
                 child.property("tab_usage_string"),
@@ -179,10 +184,12 @@ impl ResStackSidebar {
             }
             imp.items.borrow_mut().insert(tab_id, sidebar_item.clone());
 
-            child
-                .bind_property("tab_name", &sidebar_item, "name")
-                .sync_create()
-                .build();
+            if kind.is_none() {
+                child
+                    .bind_property("tab_name", &sidebar_item, "name")
+                    .sync_create()
+                    .build();
+            }
 
             child
                 .bind_property("icon", &sidebar_item, "icon")
@@ -232,13 +239,81 @@ impl ResStackSidebar {
             imp.rows.borrow_mut().insert(row, page);
         }
 
+        self.show_one_per_kind();
         imp.populating.set(false);
+    }
+
+    /// Hides all but one line per device kind: the shown page's, else the last chosen, else the first
+    fn show_one_per_kind(&self) {
+        let imp = self.imp();
+        let visible = imp.stack.borrow().visible_child();
+        let mut shown: HashMap<&'static str, (gtk::ListBoxRow, (u32, u32), u8)> = HashMap::new();
+        for (row, page) in imp.rows.borrow().iter() {
+            let child = page.child();
+            let Some(content) = child
+                .downcast_ref::<adw::ToolbarView>()
+                .and_then(adw::ToolbarView::content)
+            else {
+                continue;
+            };
+            let Some((kind, _)) = device_groups::kind(&content.property::<String>("tab_id")) else {
+                continue;
+            };
+            row.set_visible(false);
+            // lower rank wins: 0 shown now, 1 last chosen, 2 by order
+            let rank = if visible.as_ref() == Some(&child) {
+                0
+            } else if imp.current.borrow().get(kind) == Some(&child) {
+                1
+            } else {
+                2
+            };
+            let ord = (
+                content.property::<u32>("primary_ord"),
+                content.property::<u32>("secondary_ord"),
+            );
+            let better = shown
+                .get(kind)
+                .is_none_or(|(_, o, r)| (rank, ord) < (*r, *o));
+            if better {
+                shown.insert(kind, (row.clone(), ord, rank));
+            }
+        }
+        for (row, _, _) in shown.values() {
+            row.set_visible(true);
+        }
+    }
+
+    /// Opens a device page and makes its kind's sidebar line point at it
+    pub fn show_device(&self, page: &gtk::Widget) {
+        let imp = self.imp();
+        let Some(content) = page
+            .downcast_ref::<adw::ToolbarView>()
+            .and_then(adw::ToolbarView::content)
+        else {
+            return;
+        };
+        if let Some((kind, _)) = device_groups::kind(&content.property::<String>("tab_id")) {
+            imp.current.borrow_mut().insert(kind, page.clone());
+        }
+        let row = imp
+            .rows
+            .borrow()
+            .iter()
+            .find(|(_, p)| p.child() == *page)
+            .map(|(r, _)| r.clone());
+        imp.stack.borrow().set_visible_child(page);
+        self.show_one_per_kind();
+        if let Some(row) = row {
+            imp.list_box.select_row(Some(&row));
+        }
     }
 
     pub fn set_selected_list_item_by_tab_id<S: AsRef<str>>(&self, id: S) {
         let imp = self.imp();
         let id = id.as_ref();
 
+        let mut found = None;
         for (row, page) in imp.rows.borrow().iter() {
             let child = page
                 .child()
@@ -248,8 +323,15 @@ impl ResStackSidebar {
                 .unwrap();
 
             if child.property::<GString>("tab_id").as_str() == id {
-                imp.list_box.select_row(Some(row));
+                found = Some((row.clone(), page.child()));
                 break;
+            }
+        }
+        if let Some((row, page)) = found {
+            if device_groups::kind(id).is_some() {
+                self.show_device(&page);
+            } else {
+                imp.list_box.select_row(Some(&row));
             }
         }
     }

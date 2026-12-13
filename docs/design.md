@@ -66,9 +66,9 @@ Dropped from earlier versions because they read as generated: a 3 px colored bar
 
 ## Layout
 
-- Sidebar card: a 38 px pink app tile with "HX-Top" and "host · system" (pressing it opens the app menu), then one line per page with an icon; no section labels, no graphs; the only number is the problem count at the right of 问题清单; the selected page is a solid pink pill with dark text; at the foot 电池 (first `/sys/class/power_supply/BAT*`) and 采集 lines
+- Sidebar card: a 38 px pink app tile (white layers glyph, `hx-layers-symbolic`) with "HX-Top" and "host · system" (pressing it opens the app menu), then one line per page with an icon; no section labels, no graphs; the only number is the problem count at the right of 问题清单; the selected page is a solid pink pill with dark text; at the foot 电池 (first `/sys/class/power_supply/BAT*`) and 采集 lines
 - Header: the page title large at the left, then the page's own line (the overview's host, processor and uptime) or switch (the Processes grouping), and the search pill at the right; typing in the pill on any page opens 进程 with the text
-- Pages in the sidebar: 总览, 问题清单, 来源, 进程, 应用, 存储, then devices; the upstream process table stays reachable as tab `process-table` but is not listed
+- Pages in the sidebar: 总览, 问题清单, 来源, 进程, 应用, 存储, then one line per device kind (处理器, 内存, 显卡, 磁盘, 网络, 电池); a kind with more than one device switches between them with a segmented control after the page title (GPUs by short name, disks by size, network by interface); the upstream process table stays reachable as tab `process-table` but is not listed
 
 ## Pages
 
