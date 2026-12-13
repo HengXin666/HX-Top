@@ -57,6 +57,10 @@ impl ProblemKind {
 #[derive(Debug, Clone, Serialize)]
 pub struct Problem {
     pub kind: ProblemKind,
+    /// The program, by rule title or executable name
+    pub name: String,
+    /// Copies for duplicates, crashes for crash groups, else 1
+    pub count: usize,
     pub summary: String,
     pub source: String,
     pub workspace: String,
@@ -141,6 +145,8 @@ pub fn detect(
             let (recommendation, safety) = advice(&attrs[&p.info.pid]);
             out.push(Problem {
                 kind: ProblemKind::IdleHeavy,
+                name: name_of(p, &attrs[&p.info.pid]),
+                count: 1,
                 summary: format!(
                     "「{}」几乎不用 CPU, 却占着 {}",
                     name_of(p, &attrs[&p.info.pid]),
@@ -195,6 +201,8 @@ pub fn detect(
         let (rule_advice, safety) = advice(&attrs[&keep.info.pid]);
         out.push(Problem {
             kind: ProblemKind::Duplicate,
+            name: name_of(keep, &attrs[&keep.info.pid]),
+            count: ps.len(),
             summary: format!(
                 "同一个「{}」在 {} 开了 {} 份, 一共占 {}",
                 name_of(keep, &attrs[&keep.info.pid]),
@@ -236,6 +244,8 @@ pub fn detect(
         };
         out.push(Problem {
             kind: ProblemKind::SustainedCpu,
+            name: name_of(p, &attrs[&p.info.pid]),
+            count: 1,
             summary: format!(
                 "「{}」{span}平均占用 {:.0}% 的一个核心",
                 name_of(p, &attrs[&p.info.pid]),
@@ -261,6 +271,8 @@ pub fn detect(
         let name = c.exe.rsplit('/').next().unwrap_or(&c.exe);
         out.push(Problem {
             kind: ProblemKind::Crashes,
+            name: name.to_string(),
+            count: c.count,
             summary: format!("{name} 最近 24 小时崩溃了 {} 次", c.count),
             source: "-".into(),
             workspace: c.exe.clone(),
@@ -269,7 +281,7 @@ pub fn detect(
             runtime_secs: 0.0,
             cpu_percent: 0.0,
             recommendation: format!(
-                "最后一次信号 {}; 用 coredumpctl info {} 看崩溃位置, 一直重启的话找启动它的脚本或服务",
+                "最后一次信号 {} · coredumpctl info {}",
                 c.last_signal, c.last_pid
             ),
             safety: None,

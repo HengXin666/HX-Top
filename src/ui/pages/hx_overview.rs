@@ -1,4 +1,5 @@
-//! Overview page: CPU, memory by origin group, GPU, disks, network and the top problems on one screen
+//! Overview page: the machine and its device strip, what needs attention, then CPU, memory by
+//! origin group, GPU, disks and network
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -8,8 +9,11 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use gtk::glib;
 
+use crate::hx::machine::{self, Machine};
 use crate::hx::shares::{TOP_GROUPS, group_shares};
+use crate::hx::storage::{self, mounts};
 use crate::ui::palette::Series;
+use crate::ui::widgets::fold::{self, Fold};
 use crate::ui::widgets::graph::ResGraph;
 
 use super::hx_overview_parts::{
@@ -21,6 +25,18 @@ use super::hx_render::{self, HxData};
 const TOP_PROBLEMS: usize = 4;
 /// A network interface stays listed this long after its last byte of traffic
 const NIC_QUIET: Duration = Duration::from_secs(30);
+/// Disk space and uptime change slowly; read them this often
+const SLOW_EVERY: Duration = Duration::from_secs(30);
+
+/// Hours are enough: "3 小时", "2 天 5 小时", "12 分钟"
+fn uptime(secs: f64) -> String {
+    let s = secs as u64;
+    match s {
+        0..3600 => format!("{} 分钟", s / 60),
+        3600..86400 => format!("{} 小时", s / 3600),
+        _ => format!("{} 天 {} 小时", s / 86400, s % 86400 / 3600),
+    }
+}
 
 /// One upstream refresh, reduced to what the overview shows
 #[derive(Default)]
@@ -55,7 +71,11 @@ pub struct IoTick {
 pub struct Overview {
     pub root: gtk::ScrolledWindow,
     stats: Stats,
+    machine_meta: gtk::Label,
+    machine: Machine,
+    slow_at: Cell<Option<Instant>>,
     cpu_meta: gtk::Label,
+    mem_meta: gtk::Label,
     cpu_graph: ResGraph,
     heat: gtk::DrawingArea,
     heat_values: Rc<RefCell<Vec<f64>>>,
@@ -79,8 +99,10 @@ pub struct Overview {
     mem: Cell<Option<(u64, u64, u64, u64)>>,
     /// (label, bytes) for the top groups plus "other"
     shares: RefCell<Vec<(String, u64)>>,
-    problems: adw::PreferencesGroup,
-    problem_rows: RefCell<Vec<adw::ActionRow>>,
+    attention: Fold,
+    problems: gtk::ListBox,
+    problem_rows: RefCell<Vec<gtk::Widget>>,
+    problem_values: RefCell<Vec<gtk::Label>>,
     problem_layout: RefCell<String>,
     pub more_button: gtk::Button,
 }
@@ -88,39 +110,63 @@ pub struct Overview {
 impl Overview {
     pub fn new() -> Rc<Self> {
         let content = gtk::Box::new(gtk::Orientation::Vertical, 16);
-        content.set_margin_top(16);
-        content.set_margin_bottom(24);
-        content.set_margin_start(24);
-        content.set_margin_end(24);
+        content.add_css_class("hx-page-content");
 
-        let strip = gtk::Box::new(gtk::Orientation::Horizontal, 1);
+        let machine = Machine::read();
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let host = gtk::Label::new(Some(if machine.host.is_empty() {
+            "本机"
+        } else {
+            &machine.host
+        }));
+        host.add_css_class("hx-machine");
+        let machine_meta = gtk::Label::new(None);
+        machine_meta.set_xalign(0.0);
+        machine_meta.set_hexpand(true);
+        machine_meta.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        machine_meta.set_valign(gtk::Align::Baseline);
+        host.set_valign(gtk::Align::Baseline);
+        machine_meta.add_css_class("hx-meta");
+        head.append(&host);
+        head.append(&machine_meta);
+
+        let strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         strip.add_css_class("hx-stats");
         let stats = Stats::new(&strip);
+
+        let more_button = gtk::Button::with_label("全部问题");
+        more_button.add_css_class("flat");
+        more_button.add_css_class("hx-link");
+        more_button.set_halign(gtk::Align::End);
+        let attention = Fold::new("overview/attention", "需要处理", true);
+        let problems = fold::list();
+        let attention_body = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        attention_body.append(&problems);
+        attention_body.append(&more_button);
+        attention.set_child(&attention_body);
 
         let (cpu_card, cpu_body, cpu_meta) = card("处理器");
         // only the collected span, stretched from the left edge, on a scale that fits the peak
         let cpu_graph = ResGraph::new();
         cpu_graph.clear_data_points();
         cpu_graph.set_fraction_scale(true);
-        cpu_graph.set_height_request(140);
+        cpu_graph.set_height_request(120);
         cpu_graph.set_vexpand(true);
         cpu_graph.set_series(Series::Pink);
         cpu_graph.add_css_class("small-graph");
         let heat = gtk::DrawingArea::new();
-        heat.set_content_height(12);
-        heat.set_tooltip_text(Some("每个逻辑核心一格, 越亮越忙"));
+        heat.set_content_height(10);
+        heat.set_tooltip_text(Some("每格一个逻辑核心"));
         cpu_body.append(&cpu_graph);
         cpu_body.append(&heat);
 
-        let (mem_card, mem_body, mem_meta) = card("内存与交换");
-        mem_meta.set_text("按来源");
+        let (mem_card, mem_body, mem_meta) = card("内存");
         let bar = gtk::DrawingArea::new();
-        bar.set_content_height(12);
-        bar.set_margin_top(4);
+        bar.set_content_height(10);
         bar.set_margin_bottom(4);
         let legend = gtk::Grid::new();
         legend.set_column_spacing(24);
-        legend.set_row_spacing(4);
+        legend.set_row_spacing(6);
         mem_body.append(&bar);
         mem_body.append(&legend);
 
@@ -134,7 +180,7 @@ impl Overview {
         let (gpu_card, gpu_list, _) = card("显卡");
         let (disk_card, disk_list, _) = card("磁盘读写");
         let (net_card, net_list, _) = card("网络");
-        let net_empty = gtk::Label::new(Some("没有正在收发数据的网卡"));
+        let net_empty = gtk::Label::new(Some("没有收发"));
         net_empty.set_xalign(0.0);
         net_empty.add_css_class("hx-dim");
         net_list.append(&net_empty);
@@ -145,20 +191,15 @@ impl Overview {
         row2.append(&disk_card);
         row2.append(&net_card);
 
-        let more_button = gtk::Button::with_label("全部问题");
-        more_button.add_css_class("flat");
-        more_button.add_css_class("hx-link");
-        let problems = adw::PreferencesGroup::builder()
-            .title("需要处理")
-            .header_suffix(&more_button)
-            .build();
+        content.append(&head);
         content.append(&strip);
+        content.append(&attention.root);
+        content.append(&fold::section_label("设备"));
         content.append(&row1);
         content.append(&row2);
-        content.append(&problems);
 
         let clamp = adw::Clamp::builder()
-            .maximum_size(1320)
+            .maximum_size(1240)
             .tightening_threshold(900)
             .child(&content)
             .build();
@@ -175,10 +216,14 @@ impl Overview {
         let values = bar_values.clone();
         bar.set_draw_func(move |area, cr, w, h| draw_bar(area, cr, w, h, &values.borrow()));
 
-        Rc::new(Self {
+        let overview = Rc::new(Self {
             root,
             stats,
+            machine_meta,
+            machine,
+            slow_at: Cell::default(),
             cpu_meta,
+            mem_meta,
             cpu_graph,
             heat,
             heat_values,
@@ -197,11 +242,56 @@ impl Overview {
             prev_io: RefCell::default(),
             mem: Cell::default(),
             shares: RefCell::default(),
+            attention,
             problems,
             problem_rows: RefCell::default(),
+            problem_values: RefCell::default(),
             problem_layout: RefCell::default(),
             more_button,
-        })
+        });
+        overview.slow_update();
+        overview
+    }
+
+    /// Uptime and the home disk, every SLOW_EVERY; the disk is read off the main thread
+    fn slow_update(&self) {
+        if self.slow_at.get().is_some_and(|t| t.elapsed() < SLOW_EVERY) {
+            return;
+        }
+        self.slow_at.set(Some(Instant::now()));
+        let mut meta: Vec<String> = [&self.machine.os, &self.machine.cpu]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .cloned()
+            .collect();
+        if let Some(up) = machine::uptime_secs() {
+            meta.push(format!("已开机 {}", uptime(up)));
+        }
+        set_if_changed(&self.machine_meta, &meta.join(" · "));
+
+        let (value, caption, cell) = (
+            self.stats.disk.clone(),
+            self.stats.disk_caption.clone(),
+            self.stats.disk_cell.clone(),
+        );
+        glib::spawn_future_local(async move {
+            let found = gtk::gio::spawn_blocking(|| {
+                let list = mounts::list();
+                let home = storage::home()?;
+                mounts::containing(&list, &home).cloned()
+            })
+            .await
+            .ok()
+            .flatten();
+            let Some(f) = found else { return };
+            set_if_changed(&value, &format!("剩 {}", size(f.avail)));
+            set_if_changed(&caption, &format!("磁盘 {}", f.mount));
+            if f.is_full() {
+                cell.add_css_class("hx-alert");
+            } else {
+                cell.remove_css_class("hx-alert");
+            }
+        });
     }
 
     /// A device in one of the lists: its name on one line and the value below, so a long name
@@ -266,7 +356,7 @@ impl Overview {
             if !prev.is_empty() && !fractions.is_empty() {
                 let total = fractions.iter().sum::<f64>() / fractions.len() as f64;
                 set_if_changed(&self.stats.cpu, &format!("{:.0}%", total * 100.0));
-                set_if_changed(&self.cpu_meta, &format!("{} 个逻辑核心", fractions.len()));
+                set_if_changed(&self.cpu_meta, &format!("{} 线程", fractions.len()));
                 self.cpu_graph.push_data_point(total);
                 *self.heat_values.borrow_mut() = fractions;
                 self.heat.queue_draw();
@@ -278,6 +368,16 @@ impl Overview {
             self.update_bar();
         }
 
+        self.slow_update();
+        let busiest = tick
+            .gpus
+            .iter()
+            .filter_map(|g| g.usage)
+            .max_by(f64::total_cmp);
+        if let Some(u) = busiest {
+            set_if_changed(&self.stats.gpu, &format!("{:.0}%", u * 100.0));
+        }
+        self.stats.gpu_cell.set_visible(busiest.is_some());
         for g in &tick.gpus {
             let mut parts = Vec::new();
             if let Some(u) = g.usage {
@@ -337,7 +437,14 @@ impl Overview {
         let used_ram = total.saturating_sub(available);
         let used_swap = swap_total.saturating_sub(swap_free);
         set_if_changed(&self.stats.mem, &used_of(used_ram, total));
-        set_if_changed(&self.stats.swap, &used_of(used_swap, swap_total));
+        set_if_changed(
+            &self.mem_meta,
+            &if swap_total > 0 {
+                format!("交换 {}", used_of(used_swap, swap_total))
+            } else {
+                String::new()
+            },
+        );
         // segment widths split the used part of RAM plus swap by each group's share of process memory
         let shares = self.shares.borrow();
         let summed: u64 = shares.iter().map(|(_, b)| b).sum();
@@ -377,44 +484,55 @@ impl Overview {
             .iter()
             .map(|p| format!("{:?}|{}|{:?}\n", p.kind, p.workspace, p.end_pids))
             .collect();
-        self.more_button
-            .set_label(&format!("全部 {} 项问题", data.problems.len()));
+        let n = data.problems.len();
+        self.attention.set_count(n);
+        self.more_button.set_label(&format!("全部 {n} 项"));
+        self.more_button.set_visible(n > TOP_PROBLEMS);
         set_if_changed(
             &self.stats.procs,
             &data.analysis.snap.procs.len().to_string(),
         );
-        set_if_changed(&self.stats.problems, &data.problems.len().to_string());
-        if data.problems.is_empty() {
-            self.stats.problems_cell.remove_css_class("hx-alert");
+        if n > 0 {
+            self.attention.root.add_css_class("hx-alert");
         } else {
-            self.stats.problems_cell.add_css_class("hx-alert");
+            self.attention.root.remove_css_class("hx-alert");
         }
         if *self.problem_layout.borrow() == layout {
+            for (v, p) in self.problem_values.borrow().iter().zip(&top) {
+                set_if_changed(v, &hx_render::problem_text(p).2);
+            }
+            for (row, p) in self.problem_rows.borrow().iter().zip(&top) {
+                let (Some(row), (title, subtitle, _)) = (
+                    row.downcast_ref::<adw::ActionRow>(),
+                    hx_render::problem_text(p),
+                ) else {
+                    continue;
+                };
+                if row.title().as_str() != title {
+                    row.set_title(&title);
+                }
+                if row.subtitle().is_none_or(|s| s.as_str() != subtitle) {
+                    row.set_subtitle(&subtitle);
+                }
+            }
             return;
         }
         for row in self.problem_rows.borrow_mut().drain(..) {
             self.problems.remove(&row);
         }
-        let mut rows = Vec::new();
+        let mut rows: Vec<gtk::Widget> = Vec::new();
+        let mut values = Vec::new();
         for p in top {
-            let row = hx_render::problem_row(page, &data.analysis, p);
-            // one line each here; the Problems page has the full detail
-            row.set_subtitle(&glib::markup_escape_text(&format!(
-                "{} · 建议: {}",
-                p.source, p.recommendation
-            )));
-            row.set_tooltip_text(Some(&p.recommendation));
-            row.set_title_lines(2);
-            row.set_subtitle_lines(2);
-            self.problems.add(&row);
-            rows.push(row);
+            let (row, value) = hx_render::problem_row(page, &data.analysis, p);
+            self.problems.append(&row);
+            rows.push(row.upcast());
+            values.push(value);
         }
+        *self.problem_values.borrow_mut() = values;
         if rows.is_empty() {
-            let row = adw::ActionRow::builder()
-                .title("暂时没有需要处理的进程")
-                .build();
-            self.problems.add(&row);
-            rows.push(row);
+            let row = adw::ActionRow::builder().title("没有问题").build();
+            self.problems.append(&row);
+            rows.push(row.upcast());
         }
         *self.problem_rows.borrow_mut() = rows;
         *self.problem_layout.borrow_mut() = layout;

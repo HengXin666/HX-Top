@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HX design tokens for HX-Top: one table, written out as GTK CSS and as Rust constants
 
-Sources: HXLoLi src/css/custom.css (--hx-*), HX-UI src/styles/theme.css (OKLCH), HXLoLi-DeskLyrics src/ui/Theme.qml
+Sources: wxv-ime settings_app/theme.py (neutrals), HXLoLi custom.css (pink), HX-UI theme.css (OKLCH semantic)
 usage: tools/hx-tokens.py            rewrite data/resources/hx-tokens.css, style-dark.css and src/ui/palette.rs
        tools/hx-tokens.py --table    print the token table for docs/design.md
 """
@@ -24,24 +24,26 @@ def oklch(l, c, h):
 
 
 # name: (light, dark, source)
+# neutrals: the WeChat IME settings window (wxv-ime settings_app/theme.py); accent: the blog's pink
 TOKENS = {
     # surfaces and text
-    "window_bg": ("#f7f6f8", "#121212", "HXLoLi --hx-surface-1 over white / --ifm-background-color dark"),
-    "window_fg": (oklch(0.17, 0.005, 270), "#ececef", "HX-UI --foreground / DeskLyrics Theme.text"),
-    "card_bg": ("#ffffff", "#1b191e", "HXLoLi --hx-surface-0 (dark: + --hx-surface-1)"),
-    "sidebar_bg": (oklch(0.985, 0.001, 270), "#17151a", "HX-UI --sidebar / HXLoLi --hx-surface-0 dark"),
-    "border": ("rgba(20, 10, 30, 0.10)", "rgba(255, 255, 255, 0.09)", "HXLoLi --hx-border"),
-    "border_strong": ("rgba(20, 10, 30, 0.18)", "rgba(255, 255, 255, 0.18)", "HXLoLi --hx-border-strong"),
-    "surface_1": ("rgba(20, 10, 30, 0.035)", "rgba(255, 255, 255, 0.035)", "HXLoLi --hx-surface-1"),
-    "surface_2": ("rgba(20, 10, 30, 0.07)", "rgba(255, 255, 255, 0.07)", "HXLoLi --hx-surface-2"),
-    "text_dim": ("rgba(20, 10, 30, 0.62)", "rgba(255, 255, 255, 0.64)", "HXLoLi --hx-text-dim"),
-    "text_faint": ("rgba(20, 10, 30, 0.42)", "rgba(255, 255, 255, 0.42)", "HXLoLi --hx-text-faint"),
-    "shadow": ("rgba(40, 0, 50, 0.08)", "rgba(0, 0, 0, 0.35)", "HXLoLi --hx-shadow-sm"),
+    "window_bg": ("#f6f6f6", "#1e1e1f", "WeChat IME win: content area"),
+    "window_fg": ("#1f1f1f", "#ececec", "WeChat IME text"),
+    "card_bg": ("#ffffff", "#2c2c2e", "WeChat IME card"),
+    "sidebar_bg": ("#edeeef", "#262628", "WeChat IME side"),
+    "sidebar_hover": ("#e2e4e5", "#313134", "WeChat IME side_hover"),
+    "border": ("#e9e9ea", "#3a3a3d", "WeChat IME line: card ring and row separators"),
+    "border_strong": ("#dcdcdf", "#4a4a4e", "WeChat IME btn_line: buttons, checks"),
+    "surface_1": ("#f4f4f6", "#232325", "WeChat IME field: graph wells, hover"),
+    "surface_2": ("#e2e2e5", "#48484b", "WeChat IME off: bar tracks"),
+    "text_dim": ("#6e6e73", "#98989d", "WeChat IME sub, light deepened to 4.9:1 on white"),
+    "text_faint": ("#8a8a8e", "#7a7a7f", "WeChat IME sub (light) / between sub and faint (dark)"),
+    "shadow": ("rgba(0, 0, 0, 0.075)", "rgba(0, 0, 0, 0.30)", "WeChat IME frame shadow base"),
     # accent: the blog's pink; text-colored accent darker in light so it reads on white
-    "accent_bg": ("#ff88ff", "#ff88ff", "HXLoLi --ifm-color-primary"),
-    "accent_fg": ("#1a121c", "#1a121c", "HXLoLi .primary button text"),
+    "accent_bg": ("#ff88ff", "#ff88ff", "HXLoLi --ifm-color-primary, the selected nav fill"),
+    "accent_fg": ("#1a121c", "#1a121c", "HXLoLi .primary button text, text on the pink fill"),
     "accent": (oklch(0.56, 0.24, 328), "#ff88ff", "--ifm-color-primary, light deepened in OKLCH for 4.5:1 on white"),
-    "accent_soft": ("rgba(255, 136, 255, 0.14)", "rgba(255, 136, 255, 0.16)", "HXLoLi --hx-accent-soft"),
+    "accent_soft": ("#fbe6fb", "#3a2a3b", "WeChat IME accent_soft, in pink"),
     # semantic; light L lowered to about 0.56 so 12px text keeps 4.3:1 on the light window
     "destructive": (oklch(0.56, 0.22, 27), oklch(0.68, 0.20, 25), "HX-UI --destructive"),
     "warning": (oklch(0.56, 0.15, 70), oklch(0.80, 0.15, 75), "HX-UI --warning"),

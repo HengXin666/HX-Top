@@ -112,14 +112,16 @@ pub fn legend_dot(i: usize) -> gtk::DrawingArea {
     dot
 }
 
-/// The stat strip above the cards: one cell per headline number
+/// The strip under the machine line: one cell per device, value over its name
 pub struct Stats {
     pub cpu: gtk::Label,
     pub mem: gtk::Label,
-    pub swap: gtk::Label,
+    pub gpu: gtk::Label,
+    pub gpu_cell: gtk::Box,
+    pub disk: gtk::Label,
+    pub disk_caption: gtk::Label,
+    pub disk_cell: gtk::Box,
     pub procs: gtk::Label,
-    pub problems: gtk::Label,
-    pub problems_cell: gtk::Box,
 }
 
 impl Stats {
@@ -135,51 +137,54 @@ impl Stats {
             let c = gtk::Label::new(Some(caption));
             c.set_xalign(0.0);
             c.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            c.add_css_class("hx-label");
+            c.add_css_class("hx-stat-caption");
             b.append(&v);
             b.append(&c);
             row.append(&b);
-            (b, v)
+            (b, v, c)
         };
-        let (_, cpu) = cell("处理器");
-        let (_, mem) = cell("内存");
-        let (_, swap) = cell("交换");
-        let (_, procs) = cell("进程");
-        let (problems_cell, problems) = cell("需要处理");
+        let (_, cpu, _) = cell("处理器");
+        let (_, mem, _) = cell("内存");
+        let (gpu_cell, gpu, _) = cell("显卡");
+        gpu_cell.set_visible(false);
+        let (disk_cell, disk, disk_caption) = cell("磁盘");
+        let (_, procs, _) = cell("进程");
         Self {
             cpu,
             mem,
-            swap,
+            gpu,
+            gpu_cell,
+            disk,
+            disk_caption,
+            disk_cell,
             procs,
-            problems,
-            problems_cell,
         }
     }
 }
 
-/// A card with a small section label on the left and a meta value on the right of its header;
-/// the body takes the card's spare height so a graph in it can grow
+/// A WeChat IME style card: a 15 px heading with a meta value on its right, a hairline, then the
+/// body, which takes the card's spare height so a graph in it can grow
 pub fn card(title: &str) -> (gtk::Box, gtk::Box, gtk::Label) {
     let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     outer.add_css_class("card");
     outer.add_css_class("hx-card");
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    body.set_vexpand(true);
-    body.set_margin_top(14);
-    body.set_margin_bottom(16);
-    body.set_margin_start(16);
-    body.set_margin_end(16);
     let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    header.add_css_class("hx-card-head");
     let heading = gtk::Label::new(Some(title));
     heading.set_xalign(0.0);
     heading.set_hexpand(true);
-    heading.add_css_class("hx-label");
+    heading.add_css_class("hx-card-title");
     let meta = gtk::Label::new(None);
     meta.set_xalign(1.0);
+    meta.set_ellipsize(gtk::pango::EllipsizeMode::Start);
     meta.add_css_class("hx-meta");
     header.append(&heading);
     header.append(&meta);
-    body.append(&header);
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    body.set_vexpand(true);
+    body.add_css_class("hx-card-body");
+    outer.append(&header);
+    outer.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     outer.append(&body);
     (outer, body, meta)
 }

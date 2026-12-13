@@ -34,6 +34,22 @@ impl Filesystem {
     pub fn is_full(&self) -> bool {
         self.used_fraction() > 0.9
     }
+
+    /// Where the system lives (root, boot, home, usr, var, opt); everything else is a data disk
+    pub fn is_system(&self) -> bool {
+        const SYSTEM: [&str; 7] = ["/boot", "/efi", "/home", "/usr", "/var", "/opt", "/nix"];
+        self.mount == "/"
+            || SYSTEM
+                .iter()
+                .any(|s| self.mount == *s || self.mount.starts_with(&format!("{s}/")))
+    }
+}
+
+/// The filesystem holding `path`: the longest mount that is a prefix of it
+pub fn containing<'a>(list: &'a [Filesystem], path: &Path) -> Option<&'a Filesystem> {
+    list.iter()
+        .filter(|f| path.starts_with(&f.mount))
+        .max_by_key(|f| f.mount.len())
 }
 
 /// /proc/mounts writes space, tab, newline and backslash as octal escapes
@@ -125,6 +141,38 @@ pub fn device_used_fraction(fs: &[Filesystem], block_device: &str) -> Option<f64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fs(mount: &str) -> Filesystem {
+        Filesystem {
+            device: String::new(),
+            mount: mount.into(),
+            fs_type: String::new(),
+            total: 1,
+            used: 0,
+            avail: 1,
+        }
+    }
+
+    #[test]
+    fn system_and_data_disks_split() {
+        for m in ["/", "/boot", "/boot/efi", "/home", "/var/lib/docker"] {
+            assert!(fs(m).is_system(), "{m}");
+        }
+        for m in [
+            "/data/games",
+            "/srv/p8",
+            "/mnt/usb",
+            "/run/media/hx/x",
+            "/homework",
+        ] {
+            assert!(!fs(m).is_system(), "{m}");
+        }
+        let list = vec![fs("/"), fs("/home"), fs("/data/games")];
+        let home = containing(&list, Path::new("/home/hx"));
+        assert_eq!(home.map(|f| f.mount.as_str()), Some("/home"));
+        let other = containing(&list, Path::new("/tmp/x"));
+        assert_eq!(other.map(|f| f.mount.as_str()), Some("/"));
+    }
 
     #[test]
     fn keeps_real_filesystems_once_per_device() {

@@ -327,6 +327,36 @@ impl ResStackSidebar {
             }
         });
 
+        // sections: the HX pages, then process lists, then devices; a small label opens each later one
+        imp.list_box.set_header_func(|row, before| {
+            let section = |r: &gtk::ListBoxRow| {
+                r.child()
+                    .and_downcast::<ResStackSidebarItem>()
+                    .map(|i| match i.primary_ord() {
+                        0..=3 => 0,
+                        4..=5 => 1,
+                        _ => 2,
+                    })
+            };
+            let now = section(row);
+            if now.is_none() || before.and_then(section) == now {
+                row.set_header(None::<&gtk::Widget>);
+                return;
+            }
+            let text = match now {
+                Some(1) => "进程",
+                Some(2) => "设备",
+                _ => {
+                    row.set_header(None::<&gtk::Widget>);
+                    return;
+                }
+            };
+            let label = gtk::Label::new(Some(text));
+            label.set_xalign(0.0);
+            label.add_css_class("hx-sidebar-section");
+            row.set_header(Some(&label));
+        });
+
         imp.list_box.connect_selected_rows_changed(clone!(
             #[weak(rename_to = this)]
             self,

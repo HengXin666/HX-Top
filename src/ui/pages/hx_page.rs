@@ -15,24 +15,8 @@ use super::hx_overview::Overview;
 use super::hx_render::HxData;
 use super::hx_storage::StorageView;
 
-/// Widest the Problems and Origins lists grow, so a long problem stays on one line on a wide window
-const LIST_MAX_WIDTH: i32 = 1320;
-
-/// AdwPreferencesPage keeps its clamp private; find it in the page's own children and widen it
-fn widen_clamps(widget: &gtk::Widget) {
-    if let Some(clamp) = widget.downcast_ref::<adw::ClampScrollable>() {
-        clamp.set_maximum_size(LIST_MAX_WIDTH);
-        clamp.set_tightening_threshold(LIST_MAX_WIDTH * 3 / 4);
-    } else if let Some(clamp) = widget.downcast_ref::<adw::Clamp>() {
-        clamp.set_maximum_size(LIST_MAX_WIDTH);
-        clamp.set_tightening_threshold(LIST_MAX_WIDTH * 3 / 4);
-    }
-    let mut child = widget.first_child();
-    while let Some(c) = child {
-        widen_clamps(&c);
-        child = c.next_sibling();
-    }
-}
+/// Widest the Problems and Origins lists grow
+const LIST_MAX_WIDTH: i32 = 1240;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum HxPageKind {
@@ -95,9 +79,10 @@ mod imp {
         pub kind: Cell<HxPageKind>,
         pub toast_overlay: adw::ToastOverlay,
         pub stack: gtk::Stack,
-        pub prefs: adw::PreferencesPage,
+        pub scroller: gtk::ScrolledWindow,
+        pub content: gtk::Box,
         pub empty: adw::StatusPage,
-        pub groups: RefCell<Vec<adw::PreferencesGroup>>,
+        pub groups: RefCell<Vec<gtk::Widget>>,
         /// Item keys of the last build; while they match, rows are updated in place
         pub layout: RefCell<String>,
         /// Top-level rows by item key
@@ -142,7 +127,8 @@ mod imp {
                 kind: Cell::default(),
                 toast_overlay: adw::ToastOverlay::new(),
                 stack: gtk::Stack::new(),
-                prefs: adw::PreferencesPage::new(),
+                scroller: gtk::ScrolledWindow::new(),
+                content: gtk::Box::new(gtk::Orientation::Vertical, 12),
                 empty: adw::StatusPage::new(),
                 groups: RefCell::default(),
                 layout: RefCell::default(),
@@ -177,11 +163,18 @@ mod imp {
     impl ObjectImpl for ResHxPage {
         fn constructed(&self) {
             self.parent_constructed();
-            widen_clamps(self.prefs.upcast_ref());
-            self.stack.add_named(&self.prefs, Some("list"));
+            self.content.add_css_class("hx-page-content");
+            let clamp = adw::Clamp::builder()
+                .maximum_size(LIST_MAX_WIDTH)
+                .tightening_threshold(LIST_MAX_WIDTH * 3 / 4)
+                .child(&self.content)
+                .build();
+            self.scroller.set_hscrollbar_policy(gtk::PolicyType::Never);
+            self.scroller.set_child(Some(&clamp));
+            self.stack.add_named(&self.scroller, Some("list"));
             self.stack.add_named(&self.empty, Some("empty"));
             self.empty.set_icon_name(Some("emblem-ok-symbolic"));
-            self.empty.set_title("正在检查…");
+            self.empty.set_title("正在读取…");
             self.stack.set_visible_child_name("empty");
             self.toast_overlay.set_child(Some(&self.stack));
             self.obj().set_child(Some(&self.toast_overlay));
@@ -272,7 +265,7 @@ impl ResHxPage {
     pub fn replace_groups(
         &self,
         layout: String,
-        groups: Vec<adw::PreferencesGroup>,
+        groups: Vec<gtk::Widget>,
         rows: HashMap<String, gtk::Widget>,
     ) {
         let imp = self.imp();
@@ -281,19 +274,17 @@ impl ResHxPage {
         imp.built_at.set(Some(Instant::now()));
         imp.members.borrow_mut().clear();
         for g in imp.groups.borrow_mut().drain(..) {
-            imp.prefs.remove(&g);
+            imp.content.remove(&g);
         }
         if groups.is_empty() {
             imp.empty.set_title(match self.kind() {
                 HxPageKind::Origins => "没有读到进程",
-                _ => "暂时没有需要处理的进程",
+                _ => "没有问题",
             });
-            imp.empty
-                .set_description(Some("这一页打开时每隔几秒检查一次, 关掉窗口就不再占用资源"));
             imp.stack.set_visible_child_name("empty");
         } else {
             for g in &groups {
-                imp.prefs.add(g);
+                imp.content.append(g);
             }
             imp.stack.set_visible_child_name("list");
         }

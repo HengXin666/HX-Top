@@ -118,6 +118,14 @@ macro_rules! add_column {
     (@bind $item:expr, $entry_type:ty, $property:ident, $value_type:ty, $row:expr, $convert:expr) => {
         $item
             .property_expression("item")
+            // a tree list wraps each entry in a row
+            .chain_closure::<$entry_type>(closure!(|_: Option<Object>, o: Option<Object>| {
+                o.and_then(|o| match o.downcast::<gtk::TreeListRow>() {
+                    Ok(row) => row.item(),
+                    Err(o) => Some(o),
+                })
+                .and_downcast::<$entry_type>()
+            }))
             .chain_property::<$entry_type>(stringify!($property))
             .chain_closure::<String>(closure!(|_: Option<Object>, val: $value_type| {
                 ($convert)(val)

@@ -8,6 +8,10 @@ Fork of nokyan/resources (GPL-3.0-or-later). Rust, GTK 4, libadwaita, built with
 - `src/ui/hx_driver.rs`: drives Overview/Problems/Origins; gathers on a `gio::spawn_blocking` thread only while one of them is shown.
 - Upstream data comes from the refresh thread in `window.rs` (`gather_refresh_data`); process data only while Apps or Processes is shown, and only the shown list is updated.
 
+## Folds and the process tree
+- `src/ui/widgets/fold.rs`: sections that fold; the open state is saved per key in `$XDG_CONFIG_HOME/hx-top/folds` only when the user toggles one. For screenshots, pre-write that file in the private config dir to open folds.
+- `src/ui/pages/processes/groups.rs`: the process list is a `TreeListModel` of app head rows; a head is a `ProcessEntry` with `group` set and pid 0. Anything that acts on processes goes through `get_selected_process_entries`, which expands heads to their members and drops pid 0.
+
 ## Storage
 - `src/hx/storage/`: GTK-free scan (`scan.rs`, threads over a shared stack, one filesystem, st_blocks, hardlinks once), tree queries, the cleanup rule table (`rules.rs`, matched in `suggest.rs`) and removal (`clean.rs`: safety checks, XDG trash, log).
 - The Storage page scans only when its button is pressed; leaving the page cancels a scan and frees the result, so nothing of it runs or stays while closed.
