@@ -10,6 +10,7 @@ use gtk::glib;
 
 use crate::hx::format::bytes;
 use crate::hx::shares::{TOP_GROUPS, group_shares};
+use crate::ui::palette::{Rgb, Series};
 use crate::ui::widgets::graph::ResGraph;
 
 use super::hx_page::ResHxPage;
@@ -18,14 +19,80 @@ use super::hx_render::{self, HxData};
 const TOP_PROBLEMS: usize = 4;
 /// A network interface stays listed this long after its last byte of traffic
 const NIC_QUIET: Duration = Duration::from_secs(30);
-/// libadwaita palette: blue 3, teal, green 4, yellow 5, purple 3
-const PALETTE: [(f64, f64, f64); TOP_GROUPS] = [
-    (0.208, 0.518, 0.894),
-    (0.129, 0.565, 0.643),
-    (0.227, 0.580, 0.290),
-    (0.784, 0.533, 0.0),
-    (0.569, 0.255, 0.675),
-];
+const _: () = assert!(Series::ALL.len() >= TOP_GROUPS);
+
+/// Series color of the i-th memory group as cairo floats; past the top groups, None (drawn in the text color)
+fn group_rgb(i: usize) -> Option<(f64, f64, f64)> {
+    Series::ALL
+        .get(i)
+        .filter(|_| i < TOP_GROUPS)
+        .map(|s| unit(s.rgb(adw::StyleManager::default().is_dark())))
+}
+
+fn unit((r, g, b): Rgb) -> (f64, f64, f64) {
+    (
+        f64::from(r) / 255.0,
+        f64::from(g) / 255.0,
+        f64::from(b) / 255.0,
+    )
+}
+
+/// Rounded rectangle path
+fn rounded(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    let r = r.min(w / 2.0).min(h / 2.0);
+    let q = std::f64::consts::FRAC_PI_2;
+    cr.new_sub_path();
+    cr.arc(x + w - r, y + r, r, -q, 0.0);
+    cr.arc(x + w - r, y + h - r, r, 0.0, q);
+    cr.arc(x + r, y + h - r, r, q, 2.0 * q);
+    cr.arc(x + r, y + r, r, 2.0 * q, 3.0 * q);
+    cr.close_path();
+}
+
+/// The stat strip above the cards: one cell per headline number
+struct Stats {
+    cpu: gtk::Label,
+    mem: gtk::Label,
+    swap: gtk::Label,
+    procs: gtk::Label,
+    problems: gtk::Label,
+    problems_cell: gtk::Box,
+}
+
+impl Stats {
+    fn new(row: &gtk::Box) -> Self {
+        let cell = |caption: &str| {
+            let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            b.set_hexpand(true);
+            b.add_css_class("hx-stat");
+            let v = gtk::Label::new(Some("-"));
+            v.set_xalign(0.0);
+            v.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            v.add_css_class("hx-stat-value");
+            let c = gtk::Label::new(Some(caption));
+            c.set_xalign(0.0);
+            c.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            c.add_css_class("hx-label");
+            b.append(&v);
+            b.append(&c);
+            row.append(&b);
+            (b, v)
+        };
+        let (_, cpu) = cell("处理器");
+        let (_, mem) = cell("内存");
+        let (_, swap) = cell("交换");
+        let (_, procs) = cell("进程");
+        let (problems_cell, problems) = cell("需要处理");
+        Self {
+            cpu,
+            mem,
+            swap,
+            procs,
+            problems,
+            problems_cell,
+        }
+    }
+}
 
 /// One upstream refresh, reduced to what the overview shows
 #[derive(Default)]
@@ -48,6 +115,9 @@ pub struct GpuTick {
     pub total_vram: Option<u64>,
 }
 
+/// cumulative (a, b) counters and when they were read
+type IoSample = (Option<u64>, Option<u64>, Instant);
+
 pub struct IoTick {
     pub name: String,
     pub a: Option<u64>,
@@ -56,11 +126,11 @@ pub struct IoTick {
 
 pub struct Overview {
     pub root: gtk::ScrolledWindow,
-    cpu_value: gtk::Label,
+    stats: Stats,
+    cpu_meta: gtk::Label,
     cpu_graph: ResGraph,
     heat: gtk::DrawingArea,
     heat_values: Rc<RefCell<Vec<f64>>>,
-    mem_value: gtk::Label,
     bar: gtk::DrawingArea,
     /// fraction of the full bar per segment: top groups, then other processes
     bar_values: Rc<RefCell<Vec<f64>>>,
@@ -77,7 +147,7 @@ pub struct Overview {
     nic_seen: RefCell<HashMap<String, Instant>>,
     net_empty: gtk::Label,
     prev_cpu: RefCell<Vec<Option<(u64, u64)>>>,
-    prev_io: RefCell<HashMap<String, (Option<u64>, Option<u64>, Instant)>>,
+    prev_io: RefCell<HashMap<String, IoSample>>,
     mem: Cell<Option<(u64, u64, u64, u64)>>,
     /// (label, bytes) for the top groups plus "other"
     shares: RefCell<Vec<(String, u64)>>,
@@ -87,29 +157,29 @@ pub struct Overview {
     pub more_button: gtk::Button,
 }
 
-fn card(title: &str) -> (gtk::Box, gtk::Box) {
+/// A card with a small section label on the left and a meta value on the right of its header
+fn card(title: &str) -> (gtk::Box, gtk::Box, gtk::Label) {
     let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     outer.add_css_class("card");
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    body.set_margin_top(12);
-    body.set_margin_bottom(12);
-    body.set_margin_start(14);
-    body.set_margin_end(14);
+    outer.add_css_class("hx-card");
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    body.set_margin_top(14);
+    body.set_margin_bottom(16);
+    body.set_margin_start(16);
+    body.set_margin_end(16);
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let heading = gtk::Label::new(Some(title));
     heading.set_xalign(0.0);
-    heading.add_css_class("heading");
-    body.append(&heading);
+    heading.set_hexpand(true);
+    heading.add_css_class("hx-label");
+    let meta = gtk::Label::new(None);
+    meta.set_xalign(1.0);
+    meta.add_css_class("hx-meta");
+    header.append(&heading);
+    header.append(&meta);
+    body.append(&header);
     outer.append(&body);
-    (outer, body)
-}
-
-fn value_label() -> gtk::Label {
-    let l = gtk::Label::new(Some("-"));
-    l.set_xalign(0.0);
-    l.set_wrap(true);
-    l.add_css_class("title-4");
-    l.add_css_class("numeric");
-    l
+    (outer, body, meta)
 }
 
 fn set_if_changed(label: &gtk::Label, text: &str) {
@@ -138,52 +208,54 @@ fn rate(v: f64) -> String {
 
 impl Overview {
     pub fn new() -> Rc<Self> {
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-        content.set_margin_top(18);
-        content.set_margin_bottom(18);
-        content.set_margin_start(18);
-        content.set_margin_end(18);
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 16);
+        content.set_margin_top(16);
+        content.set_margin_bottom(24);
+        content.set_margin_start(24);
+        content.set_margin_end(24);
 
-        let (cpu_card, cpu_body) = card("处理器");
-        let cpu_value = value_label();
+        let strip = gtk::Box::new(gtk::Orientation::Horizontal, 1);
+        strip.add_css_class("hx-stats");
+        let stats = Stats::new(&strip);
+
+        let (cpu_card, cpu_body, cpu_meta) = card("处理器");
         let cpu_graph = ResGraph::new();
-        cpu_graph.set_height_request(64);
+        cpu_graph.set_height_request(72);
         cpu_graph.set_locked_max_y(Some(1.0));
-        cpu_graph.set_graph_color(0x1c, 0x71, 0xd8);
+        cpu_graph.set_series(Series::Pink);
         cpu_graph.add_css_class("small-graph");
         let heat = gtk::DrawingArea::new();
-        heat.set_content_height(16);
+        heat.set_content_height(14);
         heat.set_tooltip_text(Some("每个逻辑核心一格, 越亮越忙"));
-        cpu_body.append(&cpu_value);
         cpu_body.append(&cpu_graph);
         cpu_body.append(&heat);
 
-        let (mem_card, mem_body) = card("内存与交换, 按来源");
-        let mem_value = value_label();
+        let (mem_card, mem_body, mem_meta) = card("内存与交换");
+        mem_meta.set_text("按来源");
         let bar = gtk::DrawingArea::new();
-        bar.set_content_height(14);
+        bar.set_content_height(12);
         bar.set_margin_top(4);
+        bar.set_margin_bottom(4);
         let legend = gtk::Grid::new();
         legend.set_column_homogeneous(true);
-        legend.set_column_spacing(12);
-        legend.set_row_spacing(2);
-        mem_body.append(&mem_value);
+        legend.set_column_spacing(24);
+        legend.set_row_spacing(4);
         mem_body.append(&bar);
         mem_body.append(&legend);
 
-        let row1 = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let row1 = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         row1.set_homogeneous(true);
         row1.append(&cpu_card);
         row1.append(&mem_card);
 
-        let (gpu_card, gpu_list) = card("显卡");
-        let (disk_card, disk_list) = card("磁盘读写");
-        let (net_card, net_list) = card("网络");
+        let (gpu_card, gpu_list, _) = card("显卡");
+        let (disk_card, disk_list, _) = card("磁盘读写");
+        let (net_card, net_list, _) = card("网络");
         let net_empty = gtk::Label::new(Some("没有正在收发数据的网卡"));
         net_empty.set_xalign(0.0);
-        net_empty.add_css_class("dim-label");
+        net_empty.add_css_class("hx-dim");
         net_list.append(&net_empty);
-        let row2 = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let row2 = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         row2.set_homogeneous(true);
         row2.append(&gpu_card);
         row2.append(&disk_card);
@@ -191,12 +263,12 @@ impl Overview {
 
         let more_button = gtk::Button::with_label("全部问题");
         more_button.add_css_class("flat");
+        more_button.add_css_class("hx-link");
         let problems = adw::PreferencesGroup::builder()
             .title("需要处理")
             .header_suffix(&more_button)
             .build();
-        problems.set_margin_top(6);
-
+        content.append(&strip);
         content.append(&row1);
         content.append(&row2);
         content.append(&problems);
@@ -213,17 +285,31 @@ impl Overview {
 
         let heat_values: Rc<RefCell<Vec<f64>>> = Rc::default();
         let values = heat_values.clone();
-        heat.set_draw_func(move |_, cr, w, h| {
+        heat.set_draw_func(move |area, cr, w, h| {
             let v = values.borrow();
             if v.is_empty() {
                 return;
             }
-            let a = adw::StyleManager::default().accent_color_rgba();
-            let cell = f64::from(w) / v.len() as f64;
+            // HX-UI HeatCalendar: an idle core is a muted cell, a busy one mixes the accent from 25 % to 100 %
+            let (r, g, b) = unit(Series::Pink.rgb(adw::StyleManager::default().is_dark()));
+            let fg = area.color();
+            let gap = 3.0;
+            let cell = (f64::from(w) + gap) / v.len() as f64;
             for (i, u) in v.iter().enumerate() {
-                let alpha = 0.12 + 0.88 * u.clamp(0.0, 1.0);
-                cr.set_source_rgba(a.red().into(), a.green().into(), a.blue().into(), alpha);
-                cr.rectangle(i as f64 * cell, 0.0, (cell - 1.5).max(1.0), f64::from(h));
+                let u = u.clamp(0.0, 1.0);
+                if u < 0.02 {
+                    cr.set_source_rgba(fg.red().into(), fg.green().into(), fg.blue().into(), 0.07);
+                } else {
+                    cr.set_source_rgba(r, g, b, 0.25 + 0.75 * u);
+                }
+                rounded(
+                    cr,
+                    i as f64 * cell,
+                    0.0,
+                    (cell - gap).max(1.0),
+                    f64::from(h),
+                    3.0,
+                );
                 let _ = cr.fill();
             }
         });
@@ -231,37 +317,29 @@ impl Overview {
         let bar_values: Rc<RefCell<Vec<f64>>> = Rc::default();
         let values = bar_values.clone();
         bar.set_draw_func(move |area, cr, w, h| {
+            // a pill track; each group a segment, split by a hairline of the card color
             let (w, h) = (f64::from(w), f64::from(h));
             let fg = area.color();
-            let r = h / 2.0;
-            cr.new_sub_path();
-            cr.arc(
-                w - r,
-                r,
-                r,
-                -std::f64::consts::FRAC_PI_2,
-                std::f64::consts::FRAC_PI_2,
-            );
-            cr.arc(
-                r,
-                r,
-                r,
-                std::f64::consts::FRAC_PI_2,
-                3.0 * std::f64::consts::FRAC_PI_2,
-            );
-            cr.close_path();
+            rounded(cr, 0.0, 0.0, w, h, h / 2.0);
             cr.clip();
-            cr.set_source_rgba(fg.red().into(), fg.green().into(), fg.blue().into(), 0.1);
+            cr.set_source_rgba(fg.red().into(), fg.green().into(), fg.blue().into(), 0.07);
             let _ = cr.paint();
             let mut x = 0.0;
             for (i, frac) in values.borrow().iter().enumerate() {
-                let (r, g, b, a) = match PALETTE.get(i) {
-                    Some((r, g, b)) => (*r, *g, *b, 1.0),
-                    None => (fg.red().into(), fg.green().into(), fg.blue().into(), 0.35),
-                };
                 let seg = frac * w;
-                cr.set_source_rgba(r, g, b, a);
-                cr.rectangle(x, 0.0, seg, h);
+                if seg <= 0.0 {
+                    continue;
+                }
+                match group_rgb(i) {
+                    Some((r, g, b)) => cr.set_source_rgb(r, g, b),
+                    None => cr.set_source_rgba(
+                        fg.red().into(),
+                        fg.green().into(),
+                        fg.blue().into(),
+                        0.28,
+                    ),
+                }
+                cr.rectangle(x, 0.0, (seg - 2.0).max(1.0), h);
                 let _ = cr.fill();
                 x += seg;
             }
@@ -269,11 +347,11 @@ impl Overview {
 
         Rc::new(Self {
             root,
-            cpu_value,
+            stats,
+            cpu_meta,
             cpu_graph,
             heat,
             heat_values,
-            mem_value,
             bar,
             bar_values,
             legend,
@@ -301,17 +379,17 @@ impl Overview {
     fn line(&self, list: &gtk::Box, key: &str, name: &str, value: &str) -> gtk::Box {
         let mut lines = self.lines.borrow_mut();
         let (row, label) = lines.entry(key.to_string()).or_insert_with(|| {
-            let row = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            let row = gtk::Box::new(gtk::Orientation::Vertical, 2);
             let n = gtk::Label::new(Some(name));
             n.set_xalign(0.0);
             n.set_ellipsize(gtk::pango::EllipsizeMode::End);
             n.set_tooltip_text(Some(name));
-            n.add_css_class("dim-label");
+            n.add_css_class("hx-dim");
             n.add_css_class("caption");
             let v = gtk::Label::new(None);
             v.set_xalign(0.0);
-            v.set_wrap(true);
-            v.add_css_class("numeric");
+            v.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            v.add_css_class("hx-num");
             row.append(&n);
             row.append(&v);
             list.append(&row);
@@ -353,10 +431,8 @@ impl Overview {
                 .collect();
             if !prev.is_empty() && !fractions.is_empty() {
                 let total = fractions.iter().sum::<f64>() / fractions.len() as f64;
-                set_if_changed(
-                    &self.cpu_value,
-                    &format!("{:.0}% · {} 个逻辑核心", total * 100.0, fractions.len()),
-                );
+                set_if_changed(&self.stats.cpu, &format!("{:.0}%", total * 100.0));
+                set_if_changed(&self.cpu_meta, &format!("{} 个逻辑核心", fractions.len()));
                 self.cpu_graph.push_data_point(total);
                 *self.heat_values.borrow_mut() = fractions;
                 self.heat.queue_draw();
@@ -379,14 +455,14 @@ impl Overview {
             let value = if parts.is_empty() {
                 "-".to_string()
             } else {
-                parts.join(" · ")
+                parts.join("  ")
             };
             self.line(&self.gpu_list, &format!("gpu|{}", g.name), &g.name, &value);
         }
         for d in &tick.disks {
             let (r, w) = self.io_rates(&format!("disk|{}", d.name), d.a, d.b);
             let value = match (r, w) {
-                (Some(r), Some(w)) => format!("读 {} · 写 {}", rate(r), rate(w)),
+                (Some(r), Some(w)) => format!("读 {}  写 {}", rate(r), rate(w)),
                 _ => "-".into(),
             };
             self.line(
@@ -405,7 +481,7 @@ impl Overview {
                     if rx + tx > 0.0 {
                         self.nic_seen.borrow_mut().insert(n.name.clone(), now);
                     }
-                    format!("↓ {} · ↑ {}", rate(rx), rate(tx))
+                    format!("↓ {}  ↑ {}", rate(rx), rate(tx))
                 }
                 _ => "-".into(),
             };
@@ -428,14 +504,8 @@ impl Overview {
         };
         let used_ram = total.saturating_sub(available);
         let used_swap = swap_total.saturating_sub(swap_free);
-        set_if_changed(
-            &self.mem_value,
-            &format!(
-                "内存 {} · 交换 {}",
-                used_of(used_ram, total),
-                used_of(used_swap, swap_total)
-            ),
-        );
+        set_if_changed(&self.stats.mem, &used_of(used_ram, total));
+        set_if_changed(&self.stats.swap, &used_of(used_swap, swap_total));
         // segment widths split the used part of RAM plus swap by each group's share of process memory
         let shares = self.shares.borrow();
         let summed: u64 = shares.iter().map(|(_, b)| b).sum();
@@ -477,6 +547,16 @@ impl Overview {
             .collect();
         self.more_button
             .set_label(&format!("全部 {} 项问题", data.problems.len()));
+        set_if_changed(
+            &self.stats.procs,
+            &data.analysis.snap.procs.len().to_string(),
+        );
+        set_if_changed(&self.stats.problems, &data.problems.len().to_string());
+        if data.problems.is_empty() {
+            self.stats.problems_cell.remove_css_class("hx-alert");
+        } else {
+            self.stats.problems_cell.add_css_class("hx-alert");
+        }
         if *self.problem_layout.borrow() == layout {
             return;
         }
@@ -486,17 +566,14 @@ impl Overview {
         let mut rows = Vec::new();
         for p in top {
             let row = hx_render::problem_row(page, &data.analysis, p);
-            // two short lines here; the Problems page has the full detail
-            let mut place = format!("来源: {}", p.source);
-            if p.workspace != "-" {
-                place.push_str(&format!(" · 在 {}", p.workspace));
-            }
+            // one line each here; the Problems page has the full detail
             row.set_subtitle(&glib::markup_escape_text(&format!(
-                "{place}\n建议: {}",
-                p.recommendation
+                "{} · 建议: {}",
+                p.source, p.recommendation
             )));
+            row.set_tooltip_text(Some(&p.recommendation));
             row.set_title_lines(1);
-            row.set_subtitle_lines(2);
+            row.set_subtitle_lines(1);
             self.problems.add(&row);
             rows.push(row);
         }
@@ -519,16 +596,20 @@ impl Overview {
         for (i, name) in names.iter().enumerate() {
             let item = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             let dot = gtk::DrawingArea::new();
-            dot.set_content_width(10);
-            dot.set_content_height(10);
+            dot.set_content_width(8);
+            dot.set_content_height(8);
             dot.set_valign(gtk::Align::Center);
             dot.set_draw_func(move |area, cr, w, h| {
                 let fg = area.color();
-                let (r, g, b, a) = match PALETTE.get(i) {
-                    Some((r, g, b)) => (*r, *g, *b, 1.0),
-                    None => (fg.red().into(), fg.green().into(), fg.blue().into(), 0.35),
-                };
-                cr.set_source_rgba(r, g, b, a);
+                match group_rgb(i) {
+                    Some((r, g, b)) => cr.set_source_rgb(r, g, b),
+                    None => cr.set_source_rgba(
+                        fg.red().into(),
+                        fg.green().into(),
+                        fg.blue().into(),
+                        0.28,
+                    ),
+                }
                 cr.arc(
                     f64::from(w) / 2.0,
                     f64::from(h) / 2.0,
@@ -547,7 +628,7 @@ impl Overview {
             let label = gtk::Label::new(None);
             label.set_xalign(1.0);
             label.add_css_class("caption");
-            label.add_css_class("numeric");
+            label.add_css_class("hx-num");
             item.append(&dot);
             item.append(&name_label);
             item.append(&label);
