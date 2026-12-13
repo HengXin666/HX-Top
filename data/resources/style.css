@@ -29,7 +29,12 @@
   --hx-radius-md: 12px;
   --hx-radius-lg: 18px;
   --hx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --hx-mono: "Geist Mono", "JetBrains Mono", "JetBrainsMono Nerd Font", monospace;
+}
+
+/* a sans with tabular figures for Latin, a CJK sans for Han; the system font may be a Latin monospace */
+window {
+  font-family: "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
 }
 
 /* surfaces: thin border plus the blog's small shadow instead of adwaita's shade */
@@ -126,23 +131,28 @@ button.hx-link {
   min-height: 0;
 }
 
-/* type: small letter-spaced section labels, tabular mono numbers */
+/* type: 12 px faint section labels, 13 px body in cards, tabular figures on numbers only */
 .hx-label {
-  font-size: 80%;
-  letter-spacing: 0.08em;
+  font-size: 12px;
   color: var(--hx-text-faint);
 }
 
 .hx-meta {
-  font-family: var(--hx-mono);
   font-feature-settings: "tnum";
-  font-size: 80%;
+  font-size: 12px;
   color: var(--hx-text-faint);
 }
 
 .hx-num {
-  font-family: var(--hx-mono);
   font-feature-settings: "tnum";
+}
+
+.hx-card-text {
+  font-size: 13px;
+}
+
+.hx-device {
+  font-size: 12px;
 }
 
 .hx-dim {
@@ -172,10 +182,9 @@ button.hx-link {
 }
 
 .hx-stat-value {
-  font-family: var(--hx-mono);
   font-feature-settings: "tnum";
   font-weight: 600;
-  font-size: 125%;
+  font-size: 24px;
 }
 
 .hx-stat:first-child .hx-stat-value {
@@ -195,7 +204,7 @@ button.hx-link {
 
 /* problems: severity as a colored chip and a left bar on the row */
 .hx-chip {
-  font-size: 80%;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 8px;
   border-radius: 999px;
