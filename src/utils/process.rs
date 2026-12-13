@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use config::LIBEXECDIR;
+use config::{LIBEXECDIR, installed_path};
 use log::{debug, error, info, trace};
 use process_data::{
     Niceness, ProcessData,
@@ -35,7 +35,7 @@ static COMPANION_PROCESS: LazyLock<Mutex<(ChildStdin, ChildStdout)>> = LazyLock:
             FLATPAK_APP_PATH.as_str()
         )
     } else {
-        format!("{LIBEXECDIR}/hx-top-processes")
+        format!("{}/hx-top-processes", installed_path(LIBEXECDIR))
     };
 
     let child = if *IS_FLATPAK {
@@ -270,7 +270,7 @@ impl Process {
         let adjust_path = if *IS_FLATPAK {
             format!("{}/libexec/hx-top/hx-top-adjust", FLATPAK_APP_PATH.as_str())
         } else {
-            format!("{LIBEXECDIR}/hx-top-adjust")
+            format!("{}/hx-top-adjust", installed_path(LIBEXECDIR))
         };
 
         let affinity_string = affinity
@@ -309,7 +309,7 @@ impl Process {
         let kill_path = if *IS_FLATPAK {
             format!("{}/libexec/hx-top/hx-top-kill", FLATPAK_APP_PATH.as_str())
         } else {
-            format!("{LIBEXECDIR}/hx-top-kill")
+            format!("{}/hx-top-kill", installed_path(LIBEXECDIR))
         };
 
         let result = Self::maybe_pkexec_command(

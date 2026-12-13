@@ -6,3 +6,14 @@ pub const PROFILE: &str = @PROFILE@;
 pub const RESOURCES_FILE: &str = concat!(@PKGDATADIR@, "/resources.gresource");
 pub const VERSION: &str = @VERSION@;
 pub const LIBEXECDIR: &str = @LIBEXECDIR@;
+
+/// Prefixes an install path with $APPDIR when this binary runs from that AppImage
+pub fn installed_path(path: &str) -> String {
+    let appdir = std::env::var("APPDIR")
+        .ok()
+        .filter(|dir| std::env::current_exe().is_ok_and(|exe| exe.starts_with(dir)));
+    match appdir {
+        Some(dir) => format!("{dir}{path}"),
+        None => path.to_string(),
+    }
+}
