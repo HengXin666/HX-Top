@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include "core/cli.h"
+#include "core/storage_health/cli.h"
 #include "core/storage/clean.h"
 #include "core/storage/mounts.h"
 #include "core/format.h"
@@ -49,12 +50,14 @@ std::pair<std::uint64_t, std::vector<Suggestion>> suggestionsFor(const std::stri
 
 } // namespace
 
-int runStorage(Args args, bool) {
+int runStorage(Args args, bool asJson) {
     if (args.empty())
-        throw UsageError("storage needs df, scan, suggest or clean");
+        throw UsageError("storage needs df, scan, suggest, clean, health or map");
     const auto &sub = args[0];
     auto rest = args.subspan(1);
     auto pos = positional(rest);
+    if (sub == "health" || sub == "map")
+        return storage_health::runStorageCommand(args, asJson);
     if (sub == "df") {
         json::Writer w;
         writeFilesystems(w, listFilesystems());

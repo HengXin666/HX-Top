@@ -60,6 +60,10 @@ qt_add_qml_module(hx-top
         qml/pages/StoragePage.qml
         qml/pages/storage/CleanDialog.qml
         qml/pages/storage/CleanSection.qml
+        qml/pages/StoragePage.qml
+        qml/pages/storage/HealthSection.qml
+        qml/pages/storage/SpaceMapSection.qml
+        qml/pages/storage/Sunburst.qml
     SOURCES
         src/app/AppInfo.cpp src/app/AppInfo.h
         src/app/DeviceViews.cpp
@@ -70,6 +74,8 @@ qt_add_qml_module(hx-top
         src/app/RowModel.cpp src/app/RowModel.h
         src/app/StorageService.cpp src/app/StorageService.h
         src/app/Updater.cpp src/app/Updater.h
+        src/app/StorageHealthService.cpp src/app/StorageHealthService.h
+        src/app/DiskMapModel.cpp src/app/DiskMapModel.h
 )
 target_include_directories(hx-top PRIVATE src/app)
 target_link_libraries(hx-top PRIVATE hxcore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
