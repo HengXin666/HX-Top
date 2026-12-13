@@ -34,7 +34,7 @@
 
 本地同时跑着几个项目, 几个 Agent, 一堆 IDE 和终端时, 内存和交换常常被吃满; 普通的任务管理器只列出几百个 `node`, `java`, `python3`, 看不出哪个是 vite 开发服务器, 哪个是一个小时前就没人用的 Gradle 守护进程, 也看不出它们属于哪个仓库
 
-HX-Top 在 [Resources](https://github.com/nokyan/resources) 的基础上多做三件事:
+HX-Top 从 [Resources](https://github.com/nokyan/resources) 分出来, 只沿用它读硬件数据的代码, 界面全部重写, 并多做三件事:
 
 - **问题清单**: 直接列出值得处理的进程: 闲置却占着大量内存, 同一仓库里重复启动的, 一直在吃 CPU 的, 反复崩溃的
 - **来源**: 顺着父进程链找到源头 (终端, IDE, Agent CLI, 容器, systemd unit), 再按工作目录归到 git 仓库或 Agent 工作树, 整组看, 整组结束
@@ -42,46 +42,57 @@ HX-Top 在 [Resources](https://github.com/nokyan/resources) 的基础上多做�
 
 同样的数据也有 JSON 命令行, Agent 不用开界面就能查 "这个端口是谁占的", "我起的东西还剩哪些没关"
 
-<p align="center"><img src="docs/screenshots/ui-v6/overview-dark.jpg" alt="总览: 值得看一眼的项, 处理器, 内存, 显卡, 磁盘, 需要处理, 网络, 占用最多" width="88%"></p>
-<p align="center"><sub>总览 (默认首页): 内存加交换按来源分组堆叠, 下方是最该处理的几个问题, 侧边栏每个设备都有实时数值</sub></p>
+<p align="center"><img src="docs/screenshots/ui-v7/overview-dark.jpg" alt="总览: 看板娘 Topi 说现在怎么样, 处理器和显卡曲线, 内存交换显卡磁盘温度网络, 需要处理, 占用最多" width="88%"></p>
+<p align="center"><sub>总览 (默认首页): 看板娘 Topi 的表情跟着最糟的状态走, 下面是实时曲线, 需要处理的问题和占用最多的来源</sub></p>
 
 ## 截图
 
+界面是 HX-Top 自己的 v7 "HXLoLi sheet" 设计: 点阵底, 左边资料卡式侧栏, 内容在一张圆角纸面上, 粉色 #ff88ff 是唯一的强调色, 看板娘叫 Topi (トピ). 上游 Resources 的界面一个都没留
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/ui-v6/storage-dark.jpg" alt="存储: 文件系统用量, 扫描, 可清理项"></td>
-    <td width="50%"><img src="docs/screenshots/ui-v6/overview-light.jpg" alt="总览, 浅色"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v7/processes-dark.jpg" alt="进程: 按来源分组的树和详情"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v7/problems-dark.jpg" alt="问题清单: 闲置占内存, 重复运行, 一直很忙, 反复崩溃"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>进程: 按来源, 按应用或平铺, 搜索也认端口, 右侧详情</sub></td>
+    <td align="center"><sub>问题清单: 每条写明来源, 工作区, 占用和建议</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/ui-v7/storage-dark.jpg" alt="存储: 文件系统用量, 扫描, 可清理项"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v7/overview-light.jpg" alt="总览, 浅色"></td>
   </tr>
   <tr>
     <td align="center"><sub>存储: 每个文件系统的用量, 扫描后按规则列出可清理项</sub></td>
     <td align="center"><sub>总览, 浅色</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/ui-v6/problems-dark.jpg" alt="问题清单: 闲置占内存, 重复运行, 一直在吃 CPU"></td>
-    <td width="50%"><img src="docs/screenshots/ui-v6/origins-light.jpg" alt="来源: 按源头合计内存, 整组结束"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v7/kill-dark.jpg" alt="结束确认: 列出名字, pid 和大小"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v7/update-available-dark.jpg" alt="有新版本: AppImage 自己更新"></td>
   </tr>
   <tr>
-    <td align="center"><sub>问题清单: 每条写明来源, 工作区, 占用和建议</sub></td>
-    <td align="center"><sub>来源: 按 Agent, 编辑器, 终端, 容器, 系统服务归组</sub></td>
+    <td align="center"><sub>结束前确认: 名字, pid, 大小; 受保护的进程写明不会结束</sub></td>
+    <td align="center"><sub>AppImage 自己更新: 下载, 校验, 替换, 重启</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/ui-v4/confirm-light.jpg" alt="清理确认: 列出要动的路径和去向"></td>
-    <td width="50%"><img src="docs/screenshots/ui-v6/processes-dark.jpg" alt="进程: 按来源分组的卡片和详情"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v7/gpu-dark.jpg" alt="显卡: 使用率曲线, 显存, 温度, 功耗"></td>
+    <td width="50%"><img src="docs/screenshots/ui-v7/origins-dark.jpg" alt="来源: 按 Agent, 编辑器, 终端, 应用, 容器归组"></td>
   </tr>
   <tr>
-    <td align="center"><sub>清理前确认: 列出每个路径, 默认移到回收站</sub></td>
-    <td align="center"><sub>进程: 按来源分组, 展开看子进程, 右侧详情</sub></td>
+    <td align="center"><sub>设备页: 多块设备在页头切换</sub></td>
+    <td align="center"><sub>来源: 按 Agent, 编辑器, 终端, 应用, 容器, 系统服务归组</sub></td>
   </tr>
 </table>
 
-清理确认一张图拍于上一版界面; 其余截图在私有的无头 KWin 里拍, 1440×900, DPI 96, 见 [docs/screenshots](docs/screenshots)
+截图在私有的无头 KWin 里拍, 1440×900, DPI 96; 每一页和每个对话框见 [docs/screenshots/ui-v7](docs/screenshots/ui-v7)
 
 ## 功能
 
 **总览** (默认首页)
 
-- CPU 曲线和每个逻辑核心的热度条; 内存加交换按来源分组堆叠; 显卡; 每块磁盘的读写; 有流量的网卡
-- 最该处理的几个问题, 点一下直接结束整组
+- Topi 用一句话说现在怎么样, 能直接结束标着可以关的项
+- 处理器和显卡曲线, 内存, 交换, 显卡, /home 剩余, 处理器温度, 网络
+- 最该处理的几个问题和占用最多的来源, 点一下结束
 
 **问题清单**
 

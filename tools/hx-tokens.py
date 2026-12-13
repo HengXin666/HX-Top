@@ -1,103 +1,77 @@
 #!/usr/bin/env python3
-"""HX design tokens for HX-Top: one table, written out as GTK CSS and as Rust constants
+"""HX-Top v7 "HXLoLi sheet" tokens: one table, written out as GTK CSS and as Rust constants
 
-Sources: wxv-ime settings_app/theme.py (neutrals), HXLoLi custom.css (pink), HX-UI theme.css (OKLCH semantic)
+Sources: HXLoLi src/css/custom.css (--hx-*), HX-UI theme (semantic colors), DESIGN-v7
 usage: tools/hx-tokens.py            rewrite data/resources/hx-tokens.css, style-dark.css and src/ui/palette.rs
        tools/hx-tokens.py --table    print the token table for docs/design.md
 """
-import math
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-
-def oklch(l, c, h):
-    a, b = c * math.cos(math.radians(h)), c * math.sin(math.radians(h))
-    l_, m_, s_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3, (l - 0.1055613458 * a - 0.0638541728 * b) ** 3, (
-        l - 0.0894841775 * a - 1.2914855480 * b) ** 3
-    lin = (4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
-           -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
-           -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_)
-    enc = [12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055 for v in lin]
-    return "#" + "".join(f"{round(min(max(v, 0), 1) * 255):02x}" for v in enc)
-
-
-# name: (light, dark, source)
-# direction B "Quiet": borderless rounded cards on a flat window, as macOS System Settings and Raycast;
-# the blog's pink is the one accent
+# name: (light, dark, use)
 TOKENS = {
-    # surfaces and text
-    "window_bg": ("#f2f2f5", "#121214", "B mockup --bg: the window behind the cards"),
-    "window_fg": ("#1c1c1f", "#f4f4f6", "B mockup --t1: primary text"),
-    "card_bg": ("#ffffff", "#1b1b1e", "B mockup --card: sidebar, cards, search pill"),
-    "sidebar_bg": ("#ffffff", "#1b1b1e", "B mockup --card: the floating sidebar card"),
-    "sidebar_hover": ("#f0f0f3", "#232327", "B mockup --card2: nav hover"),
-    "border": ("rgba(0, 0, 0, 0.07)", "rgba(255, 255, 255, 0.06)", "B mockup --line: row separators only"),
-    "border_strong": ("#dcdce1", "#34343a", "focus rings and checks"),
-    "surface_1": ("#f0f0f3", "#232327", "B mockup --card2: secondary buttons, tiles, selected rows"),
-    "surface_2": ("#e6e6ea", "#2c2c31", "bar and meter tracks"),
-    "text_dim": ("#5f5f68", "#a9a9b2", "B mockup --t2: secondary text"),
-    "text_faint": ("#83838c", "#74747e", "B mockup --t3: meta text, light deepened to 3.9:1 on white"),
-    "shadow": ("rgba(0, 0, 0, 0.04)", "rgba(0, 0, 0, 0)", "no shadows in dark; a hint in light"),
-    # accent: the blog's pink; text-colored accent darker in light so it reads on white
-    "accent_bg": ("#ff88ff", "#ff88ff", "HXLoLi --ifm-color-primary: selected nav, primary buttons"),
-    "accent_fg": ("#210b21", "#210b21", "B mockup --on-accent: text on the pink fill"),
-    "accent": (oklch(0.56, 0.24, 328), "#ff88ff", "--ifm-color-primary, light deepened in OKLCH for 4.5:1 on white"),
-    "accent_soft": ("#fbe6fb", "rgba(255, 136, 255, 0.14)", "B mockup .badge: tinted pink behind pink text"),
-    # semantic; light L lowered to about 0.56 so 12px text keeps 4.3:1 on the light window
-    "destructive": (oklch(0.56, 0.22, 27), oklch(0.68, 0.20, 25), "HX-UI --destructive"),
-    "warning": (oklch(0.56, 0.15, 70), oklch(0.80, 0.15, 75), "HX-UI --warning"),
-    "success": (oklch(0.55, 0.15, 152), oklch(0.72, 0.16, 152), "HX-UI --success"),
-    "info": (oklch(0.56, 0.17, 250), oklch(0.70, 0.15, 250), "HX-UI --info"),
+    "bg": ("#f7f5f8", "#121212", "window behind the sheet, dotted"),
+    "dots": ("rgba(20, 10, 30, 0.11)", "rgba(255, 255, 255, 0.075)", "1 px dot every 22 px"),
+    "sheet": ("#ffffff", "#17151a", "sheet, cards, profile card, dialogs"),
+    "border": ("rgba(20, 10, 30, 0.10)", "rgba(255, 255, 255, 0.09)", "sheet and card borders"),
+    "border-strong": ("rgba(20, 10, 30, 0.18)", "rgba(255, 255, 255, 0.18)", "chips, ghost buttons, tags"),
+    "line": ("rgba(20, 10, 30, 0.075)", "rgba(255, 255, 255, 0.07)", "list hairlines"),
+    "s1": ("rgba(20, 10, 30, 0.035)", "rgba(255, 255, 255, 0.035)", "bubble, search, advice box"),
+    "s2": ("rgba(20, 10, 30, 0.07)", "rgba(255, 255, 255, 0.07)", "tracks, tiles, window buttons"),
+    "t1": ("#1d1621", "#ececef", "primary text"),
+    "t2": ("rgba(20, 10, 30, 0.64)", "rgba(255, 255, 255, 0.64)", "secondary text"),
+    "t3": ("rgba(20, 10, 30, 0.46)", "rgba(255, 255, 255, 0.44)", "meta text, kickers"),
+    "accent": ("#ff88ff", "#ff88ff", "fills: selected line, primary button, bars"),
+    "accent-text": ("#b81fb9", "#ff88ff", "pink text, 4.5:1 on white"),
+    "on-accent": ("#210b21", "#210b21", "text on the pink fill"),
+    "accent-soft": ("rgba(255, 136, 255, 0.16)", "rgba(255, 136, 255, 0.16)", "selected row"),
+    "neutral": ("#cfc8d4", "#57525c", "second chart series and plain bars"),
+    "danger": ("#d8151e", "#fc5855", "errors, full disks, end process"),
+    "warn": ("#aa6000", "#f5ae39", "warnings"),
+    "ok": ("#008942", "#42c070", "fine"),
+    "scrim": ("rgba(28, 16, 32, 0.32)", "rgba(0, 0, 0, 0.5)", "behind dialogs"),
 }
 
-# chart series, in legend order; first is the accent
-SERIES = [
-    ("PINK", "#ff6fd8", "#ff88ff", "HXLoLi --hx-susume-loli"),
-    ("BLUE", "#4fa8ff", "#7cc4ff", "HXLoLi --hx-susume-imouto"),
-    ("GOLD", "#e0a020", "#ffc440", "HXLoLi --hx-gold"),
-    ("PURPLE", "#c77dff", "#d4a5ff", "HXLoLi --hx-susume-loligaaru"),
-    ("GREEN", oklch(0.63, 0.16, 152), oklch(0.72, 0.16, 152), "HX-UI --chart success hue"),
-]
+# colors cairo draws with, as RGB
+PALETTE = ["accent", "neutral", "line", "t3", "danger"]
+
+
+def rgb(v, bg):
+    m = re.match(r"rgba\((\d+), (\d+), (\d+), ([\d.]+)\)", v)
+    if m:
+        r, g, b, a = (float(x) for x in m.groups())
+        return tuple(round(c * a + o * (1 - a)) for c, o in zip((r, g, b), bg))
+    return tuple(int(v[i:i + 2], 16) for i in (1, 3, 5))
 
 
 def css(i):
-    """Token block for light (0) or dark (1); AdwApplication loads style-dark.css on top of style.css when dark"""
-    out = [f"  --hx-{k.replace('_', '-')}: {v[i]};" for k, v in TOKENS.items()]
-    out += [f"  --hx-series-{n.lower()}: {s[i]};" for n, *s, _ in SERIES]
-    return "/* Generated by tools/hx-tokens.py; edit the table there */\n:root {\n" + "\n".join(out) + "\n}\n"
+    head = "/* Generated by tools/hx-tokens.py; edit the table there */\n:root {\n"
+    return head + "".join(f"  --{k}: {v[i]};\n" for k, v in TOKENS.items()) + "}\n"
 
 
-def rust():
-    def rgb(h):
-        return f"({int(h[1:3], 16)}, {int(h[3:5], 16)}, {int(h[5:7], 16)})"
-    lines = ["//! Chart series colors, generated by tools/hx-tokens.py from the HX tokens", "",
-             "pub type Rgb = (u8, u8, u8);", "",
-             "#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]", "pub enum Series {", "    #[default]"]
-    lines += [f"    {n.title()}," for n, *_ in SERIES]
-    lines += ["}", "", "impl Series {", f"    pub const ALL: [Series; {len(SERIES)}] = [" +
-              ", ".join(f"Series::{n.title()}" for n, *_ in SERIES) + "];", "",
-              "    pub fn rgb(self, dark: bool) -> Rgb {", "        match (self, dark) {"]
-    for n, light, dark, _ in SERIES:
-        lines.append(f"            (Series::{n.title()}, false) => {rgb(light)},")
-        lines.append(f"            (Series::{n.title()}, true) => {rgb(dark)},")
-    lines += ["        }", "    }", "}", ""]
-    return "\n".join(lines)
+def palette():
+    out = ["//! Colors cairo draws with, generated by tools/hx-tokens.py from the v7 tokens", "",
+           "pub type Rgb = (u8, u8, u8);", "", "#[derive(Debug, Clone, Copy, PartialEq, Eq)]",
+           "pub enum Tone {"]
+    out += [f"    {k.title().replace('-', '')}," for k in PALETTE]
+    out += ["}", "", "impl Tone {", "    pub fn rgb(self, dark: bool) -> Rgb {", "        match (self, dark) {"]
+    for k in PALETTE:
+        light, dark = TOKENS[k][0], TOKENS[k][1]
+        for d, v, bg in ((False, light, (255, 255, 255)), (True, dark, (23, 21, 26))):
+            out.append(f"            (Tone::{k.title().replace('-', '')}, {str(d).lower()}) => {rgb(v, bg)},")
+    out += ["        }", "    }", "}", ""]
+    return "\n".join(out)
 
 
 if "--table" in sys.argv:
-    print("| token | light | dark | source |\n| --- | --- | --- | --- |")
-    for k, (l, d, s) in TOKENS.items():
-        print(f"| `--hx-{k.replace('_', '-')}` | `{l}` | `{d}` | {s} |")
-    for n, l, d, s in SERIES:
-        print(f"| `--hx-series-{n.lower()}` | `{l}` | `{d}` | {s} |")
-else:
-    (ROOT / "data/resources/hx-tokens.css").write_text(css(0))
-    (ROOT / "data/resources/style-dark.css").write_text(css(1))
-    (ROOT / "src/ui/palette.rs").write_text(rust())
-    # keep the generated Rust in rustfmt's shape when rustfmt is installed
-    import shutil
-    import subprocess
-    if shutil.which("rustfmt"):
-        subprocess.run(["rustfmt", "--edition", "2024", str(ROOT / "src/ui/palette.rs")], check=False)
+    print("| token | light | dark | use |\n| --- | --- | --- | --- |")
+    for k, (l, d, u) in TOKENS.items():
+        print(f"| {k} | {l} | {d} | {u} |")
+    sys.exit(0)
+
+(ROOT / "data/resources/hx-tokens.css").write_text(css(0))
+(ROOT / "data/resources/style-dark.css").write_text(css(1))
+(ROOT / "src/ui/palette.rs").write_text(palette())

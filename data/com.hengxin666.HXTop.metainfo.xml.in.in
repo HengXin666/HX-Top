@@ -40,19 +40,25 @@
   </branding>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v4/overview-dark.jpg</image>
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v7/overview-dark.jpg</image>
       <caption>Overview in dark theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v4/storage-light.jpg</image>
-      <caption>Storage page in light theme</caption>
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v7/storage-dark.jpg</image>
+      <caption>Storage page in dark theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v4/sidebar-dark.jpg</image>
-      <caption>Sidebar with live device values</caption>
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v7/processes-dark.jpg</image>
+      <caption>Processes grouped by origin</caption>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.0" date="2026-12-13">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.2.0</url>
+      <description translate="no">
+        <p>The whole interface is redrawn in the v7 "HXLoLi sheet" design with the mascot Topi: a dotted page, a profile sidebar and every page on one rounded sheet. Nothing of the upstream Resources interface is left. New app icon.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-13">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.1.1</url>
       <description translate="no">
