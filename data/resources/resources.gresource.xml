@@ -2,6 +2,7 @@
 <gresources>
   <gresource prefix="/com/hengxin666/HXTop/icons/scalable/actions/">
     <file preprocess="xml-stripblanks" alias="app-symbolic.svg">icons/app-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="hx-layers-symbolic.svg">icons/hx-layers-symbolic.svg</file>
     <file preprocess="xml-stripblanks" alias="battery-symbolic.svg">icons/battery-symbolic.svg</file>
     <file preprocess="xml-stripblanks" alias="bluetooth-symbolic.svg">icons/bluetooth-symbolic.svg</file>
     <file preprocess="xml-stripblanks" alias="bridge-symbolic.svg">icons/bridge-symbolic.svg</file>

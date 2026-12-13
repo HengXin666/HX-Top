@@ -270,6 +270,7 @@ impl MainWindow {
         imp.resources_sidebar.set_stack(&imp.content_stack);
         crate::ui::hx_driver::install(self);
         crate::ui::hx_chrome::install(self);
+        crate::ui::device_groups::install(&imp.content_stack, &imp.resources_sidebar);
 
         if ARGS.disable_process_monitoring {
             self.remove_page(imp.apps_page.child().downcast_ref().unwrap());

@@ -115,6 +115,10 @@ headerbar {
   color: var(--hx-accent-fg);
 }
 
+.hx-app-tile > image {
+  color: #ffffff;
+}
+
 .hx-brand-name {
   font-size: 16px;
   font-weight: 700;
