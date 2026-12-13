@@ -1,14 +1,24 @@
 // Colours, sizes and fonts; follows the system light/dark scheme unless `mode` says otherwise
 pragma Singleton
 import QtQuick
+import HXTop
 
 QtObject {
     id: t
     // "system", "light" or "dark"
-    property string mode: "system"
+    property string mode: AppInfo.demo("theme") || "system"
     readonly property bool dark: mode === "dark" || (mode === "system" && Qt.styleHints.colorScheme !== Qt.ColorScheme.Light)
 
     function pick(d, l) { return dark ? d : l }
+    // one colour per mood tint and kind, for chips and accents
+    function safetyColor(s) { return s === "safe" ? good : s === "keep" ? danger : s === "caution" ? warn : textFaint }
+    function bytes(b) {
+        const units = ["B", "KB", "MB", "GB", "TB"]
+        let v = Math.max(0, b), i = 0
+        while (v >= 1024 && i < 4) { v /= 1024; ++i }
+        return i === 0 ? Math.round(v) + " B" : (v < 10 ? v.toFixed(1) : Math.round(v)) + " " + units[i]
+    }
+    function rate(b) { return bytes(b) + "/s" }
 
     // surfaces, back to front
     readonly property color window: pick("#141218", "#f4eee9")
@@ -43,8 +53,8 @@ QtObject {
     readonly property int radius: 12
     readonly property int radiusLg: 18
     readonly property int windowRadius: 16
-    readonly property string fontFamily: "Noto Sans CJK SC"
-    readonly property string monoFamily: "JetBrains Mono"
+    readonly property string fontFamily: AppInfo.uiFont
+    readonly property string monoFamily: AppInfo.monoFont
     readonly property int durFast: 120
     readonly property int durMed: 200
 
@@ -56,6 +66,10 @@ QtObject {
         close: "M6 6l12 12 M18 6L6 18",
         search: "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M16.5 16.5L21 21",
         chevronRight: "M9 6l6 6-6 6",
-        chevronDown: "M6 9l6 6 6-6"
+        chevronDown: "M6 9l6 6 6-6",
+        chevronLeft: "M15 6l-6 6 6 6",
+        copy: "M9 9h10v10H9z M5 15V5h10",
+        folder: "M3 7h6l2 2h10v10H3z",
+        info: "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M12 11v5 M12 8v.01"
     })
 }

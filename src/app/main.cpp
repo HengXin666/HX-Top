@@ -4,6 +4,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 
+#include "IconProvider.h"
 #include "core/cli.h"
 #include "hx_version.h"
 
@@ -20,9 +21,10 @@ int main(int argc, char **argv) {
     QGuiApplication::setApplicationDisplayName(QStringLiteral("HX-Top"));
     QGuiApplication::setApplicationVersion(QString::fromLatin1(hx::kVersion));
     QGuiApplication::setDesktopFileName(QString::fromLatin1(hx::kAppId));
-    QGuiApplication::setWindowIcon(QIcon::fromTheme(QString::fromLatin1(hx::kAppId)));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/256x256/com.hengxin666.HXTop.png")));
 
     QQmlApplicationEngine engine;
+    engine.addImageProvider(QStringLiteral("icon"), new IconProvider);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
         Qt::QueuedConnection);

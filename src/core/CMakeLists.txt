@@ -6,6 +6,7 @@ add_library(hxcore STATIC
     cli.cpp cli.h
     cli_procs.cpp
     collector.cpp collector.h
+    desktop.cpp desktop.h
     commands.cpp
     devices/devices.cpp devices/devices.h
     devices/gpu.cpp
@@ -21,9 +22,11 @@ add_library(hxcore STATIC
     paths.cpp paths.h
     ports.cpp ports.h
     problems.cpp problems.h
+    procs_model.cpp procs_model.h
     procfs.cpp procfs.h
     rules.cpp rules.h
     run.cpp run.h
+    shares.cpp shares.h
     update.cpp update.h
     update_cli.cpp
     views.cpp views.h

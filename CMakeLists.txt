@@ -19,7 +19,7 @@ add_subdirectory(src/core)
 
 # hx-top: the CLI dispatch, then the QML GUI (module HXTop: C++ services in src/app, QML under qml/)
 qt_add_executable(hx-top src/app/main.cpp)
-set(HX_QML_SINGLETONS qml/Theme.qml qml/PageRegistry.qml)
+set(HX_QML_SINGLETONS qml/Theme.qml qml/PageRegistry.qml qml/Dialogs.qml)
 set_source_files_properties(${HX_QML_SINGLETONS} PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(hx-top
     URI HXTop
@@ -30,13 +30,46 @@ qt_add_qml_module(hx-top
         qml/Main.qml
         qml/TitleBar.qml
         qml/Sidebar.qml
+        qml/components/AppIcon.qml
+        qml/components/BarRow.qml
         qml/components/Card.qml
+        qml/components/Chart.qml
+        qml/components/Chip.qml
+        qml/components/GroupRow.qml
         qml/components/HxButton.qml
+        qml/components/HxDialog.qml
+        qml/components/Mascot.qml
         qml/components/PageHeader.qml
+        qml/components/ProblemRow.qml
+        qml/components/ProcessDetail.qml
+        qml/components/ProcRow.qml
+        qml/components/SectionHead.qml
+        qml/components/Segmented.qml
+        qml/components/StatTile.qml
+        qml/components/Toast.qml
+        qml/dialogs/AboutDialog.qml
+        qml/dialogs/KillDialog.qml
+        qml/dialogs/UpdateDialog.qml
+        qml/pages/AppsPage.qml
+        qml/pages/DevicePage.qml
+        qml/pages/OriginsPage.qml
+        qml/pages/OverviewPage.qml
         qml/pages/PlaceholderPage.qml
+        qml/pages/ProblemsPage.qml
+        qml/pages/ProcessesPage.qml
+        qml/pages/StoragePage.qml
+        qml/pages/storage/CleanDialog.qml
+        qml/pages/storage/CleanSection.qml
     SOURCES
         src/app/AppInfo.cpp src/app/AppInfo.h
+        src/app/DeviceViews.cpp
+        src/app/Hx.cpp src/app/Hx.h
+        src/app/HxRows.cpp
+        src/app/IconProvider.h
         src/app/PollingService.cpp src/app/PollingService.h
+        src/app/RowModel.cpp src/app/RowModel.h
+        src/app/StorageService.cpp src/app/StorageService.h
+        src/app/Updater.cpp src/app/Updater.h
 )
 target_include_directories(hx-top PRIVATE src/app)
 target_link_libraries(hx-top PRIVATE hxcore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
@@ -50,6 +83,8 @@ endif()
 include(GNUInstallDirs)
 install(TARGETS hx-top RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
+qt_add_resources(hx-top icons PREFIX /icons BASE data/icons/hicolor FILES
+    data/icons/hicolor/256x256/com.hengxin666.HXTop.png data/icons/hicolor/64x64/com.hengxin666.HXTop.png)
 qt_add_resources(hx-top mascot PREFIX /assets BASE data/mascot FILES
     data/mascot/head-calm.png data/mascot/head-busy.png data/mascot/head-happy.png
     data/mascot/head-alert.png data/mascot/head-concerned.png data/mascot/head-sleepy.png)

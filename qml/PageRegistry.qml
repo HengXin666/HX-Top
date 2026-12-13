@@ -11,18 +11,18 @@ QtObject {
     ]
 
     readonly property var pages: [
-        { id: "overview", title: "总览", en: "OVERVIEW", kana: "そうらん", group: "pages", file: "pages/PlaceholderPage.qml", badge: "" },
-        { id: "problems", title: "问题清单", en: "PROBLEMS", kana: "もんだい", group: "pages", file: "pages/PlaceholderPage.qml", badge: "problems" },
-        { id: "origins", title: "来源", en: "ORIGINS", kana: "でどころ", group: "pages", file: "pages/PlaceholderPage.qml", badge: "origins" },
-        { id: "processes", title: "进程", en: "PROCESSES", kana: "プロセス", group: "pages", file: "pages/PlaceholderPage.qml", badge: "processes" },
-        { id: "apps", title: "应用", en: "APPS", kana: "アプリ", group: "pages", file: "pages/PlaceholderPage.qml", badge: "" },
-        { id: "storage", title: "存储", en: "STORAGE", kana: "ストレージ", group: "pages", file: "pages/PlaceholderPage.qml", badge: "storage" },
-        { id: "cpu", title: "处理器", en: "CPU", kana: "プロセッサ", group: "devices", file: "pages/PlaceholderPage.qml", badge: "cpu" },
-        { id: "memory", title: "内存", en: "MEMORY", kana: "メモリ", group: "devices", file: "pages/PlaceholderPage.qml", badge: "memory" },
-        { id: "gpu", title: "显卡", en: "GPU", kana: "グラフィックス", group: "devices", file: "pages/PlaceholderPage.qml", badge: "gpu" },
-        { id: "disk", title: "磁盘", en: "DISKS", kana: "ディスク", group: "devices", file: "pages/PlaceholderPage.qml", badge: "disk" },
-        { id: "network", title: "网络", en: "NETWORK", kana: "ネットワーク", group: "devices", file: "pages/PlaceholderPage.qml", badge: "network" },
-        { id: "battery", title: "电池", en: "BATTERY", kana: "バッテリー", group: "devices", file: "pages/PlaceholderPage.qml", badge: "battery" }
+        { id: "overview", title: "总览", en: "OVERVIEW", kana: "そうらん", group: "pages", file: "pages/OverviewPage.qml", badge: "" },
+        { id: "problems", title: "问题清单", en: "PROBLEMS", kana: "もんだい", group: "pages", file: "pages/ProblemsPage.qml", badge: "problems" },
+        { id: "origins", title: "来源", en: "ORIGINS", kana: "きっかけ", group: "pages", file: "pages/OriginsPage.qml", badge: "origins" },
+        { id: "processes", title: "进程", en: "PROCESSES", kana: "プロセス", group: "pages", file: "pages/ProcessesPage.qml", badge: "processes" },
+        { id: "apps", title: "应用", en: "APPS", kana: "アプリ", group: "pages", file: "pages/AppsPage.qml", badge: "" },
+        { id: "storage", title: "存储", en: "STORAGE", kana: "ストレージ", group: "pages", file: "pages/StoragePage.qml", badge: "storage" },
+        { id: "cpu", title: "处理器", en: "CPU", kana: "プロセッサ", group: "devices", file: "pages/DevicePage.qml", badge: "cpu" },
+        { id: "memory", title: "内存", en: "MEMORY", kana: "メモリ", group: "devices", file: "pages/DevicePage.qml", badge: "memory" },
+        { id: "gpu", title: "显卡", en: "GPU", kana: "グラフィックス", group: "devices", file: "pages/DevicePage.qml", badge: "gpu" },
+        { id: "disk", title: "磁盘", en: "DISKS", kana: "ディスク", group: "devices", file: "pages/DevicePage.qml", badge: "disk" },
+        { id: "network", title: "网络", en: "NETWORK", kana: "ネットワーク", group: "devices", file: "pages/DevicePage.qml", badge: "network" },
+        { id: "battery", title: "电池", en: "BATTERY", kana: "バッテリー", group: "devices", file: "pages/DevicePage.qml", badge: "battery" }
     ]
 
     function find(id) {
