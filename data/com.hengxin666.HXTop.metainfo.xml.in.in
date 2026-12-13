@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>@app-id@</id>
-  <name>Resources</name><!--Translators: The summary should be 35 characters or less according to Flathub appstream guidelines-->
-  <summary>Keep an eye on system resources</summary>
+  <name>HX-Top</name><!--Translators: The summary should be 35 characters or less according to Flathub appstream guidelines-->
+  <summary>See which processes need handling</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <requires>
@@ -15,32 +15,23 @@
   </recommends>
   <description>
     <p>
-      Resources allows you to check the utilization of your system resources and control your running processes and apps. It’s designed to be user-friendly and feel right at home on a modern desktop by using GNOME’s libadwaita.
-    </p>
-    <p>
-      Resources supports monitoring the following components:
+      HX-Top is a task manager that shows at a glance which processes need handling, what each one is and who started it. It is a fork of Resources by nokyan.
     </p>
     <ul>
-      <li>CPU</li>
-      <li>Memory</li>
-      <li>GPU</li>
-      <li>Network Interfaces</li>
-      <li>Storage Devices</li>
-      <li>Batteries</li>
+      <li>Overview of CPU, memory, GPU, storage and network</li>
+      <li>Problems: idle processes holding memory, duplicates, constant CPU use, repeated crashes</li>
+      <li>Origins: the terminal, IDE, agent or systemd unit behind each process</li>
+      <li>Storage usage with cleanup suggestions</li>
+      <li>A JSON command line for scripts and agents</li>
     </ul>
   </description>
-  <url type="homepage">https://apps.gnome.org/app/com.hengxin666.HXTop/</url>
-  <url type="contribute">https://welcome.gnome.org/app/Resources/</url>
-  <url type="bugtracker">https://github.com/nokyan/resources/issues</url>
-  <url type="vcs-browser">https://github.com/nokyan/resources</url>
-  <url type="translate">https://l10n.gnome.org/module/resources/</url>
-  <url type="donation">https://nokyan.net/donate</url>
-  <url type="contact">https://nokyan.net</url>
+  <url type="homepage">https://github.com/HengXin666/HX-Top</url>
+  <url type="bugtracker">https://github.com/HengXin666/HX-Top/issues</url>
+  <url type="vcs-browser">https://github.com/HengXin666/HX-Top</url>
   <content_rating type="oars-1.1"/>
-  <developer id="net.nokyan">
-    <name translate="no">nokyan</name>
+  <developer id="com.hengxin666">
+    <name translate="no">HengXin666</name>
   </developer>
-  <update_contact>hello@nokyan.net</update_contact>
   <translation type="gettext">@gettext-package@</translation>
   <launchable type="desktop-id">@app-id@.desktop</launchable>
   <branding>
@@ -49,36 +40,16 @@
   </branding>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/nokyan/resources/main/data/resources/screenshots/1.png</image>
-      <caption>Apps page in light theme</caption>
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v4/overview-dark.jpg</image>
+      <caption>Overview in dark theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/nokyan/resources/main/data/resources/screenshots/2.png</image>
-      <caption>Processes page in dark theme</caption>
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v4/storage-light.jpg</image>
+      <caption>Storage page in light theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/nokyan/resources/main/data/resources/screenshots/3.png</image>
-      <caption>Processor page in light theme</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/nokyan/resources/main/data/resources/screenshots/4.png</image>
-      <caption>Memory page in dark theme</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/nokyan/resources/main/data/resources/screenshots/5.png</image>
-      <caption>GPU page in light theme</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/nokyan/resources/main/data/resources/screenshots/6.png</image>
-      <caption>Drive page in dark theme</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/nokyan/resources/main/data/resources/screenshots/7.png</image>
-      <caption>Network Interface page in light theme</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/nokyan/resources/main/data/resources/screenshots/8.png</image>
-      <caption>Battery page in dark theme</caption>
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v4/sidebar-dark.jpg</image>
+      <caption>Sidebar with live device values</caption>
     </screenshot>
   </screenshots>
   <releases>
