@@ -1,204 +1,40 @@
-use std::{collections::HashMap, sync::LazyLock};
+//! The pages on the sheet; each builds its own widgets from the shared model
 
-use process_data::Niceness;
-
-use crate::i18n::pi18n;
-
-pub mod applications;
-pub mod battery;
-pub mod cpu;
-pub mod drive;
-pub mod gpu;
-pub mod hx_metric;
-pub mod hx_overview;
-pub mod hx_overview_lists;
-pub mod hx_overview_parts;
-pub mod hx_page;
-pub mod hx_procs;
-pub mod hx_procs_detail;
-pub mod hx_procs_model;
-pub mod hx_render;
-pub mod hx_storage;
-pub mod hx_storage_clean;
-pub mod hx_storage_parts;
-pub mod memory;
-pub mod network;
-pub mod npu;
+pub mod apps;
+pub mod detail;
+pub mod device;
+pub mod devices;
+pub mod origins;
+pub mod overview;
+pub mod problems;
+pub mod proc_rows;
 pub mod processes;
+pub mod storage;
+pub mod storage_clean;
 
-const OVERVIEW_PRIMARY_ORD: u32 = 0;
-const PROBLEMS_PRIMARY_ORD: u32 = 1;
-const ORIGINS_PRIMARY_ORD: u32 = 2;
-const HX_PROCESSES_PRIMARY_ORD: u32 = 3;
-const APPLICATIONS_PRIMARY_ORD: u32 = 4;
-const STORAGE_PRIMARY_ORD: u32 = 5;
-const PROCESSES_PRIMARY_ORD: u32 = 5;
-const CPU_PRIMARY_ORD: u32 = 6;
-const MEMORY_PRIMARY_ORD: u32 = 7;
-const GPU_PRIMARY_ORD: u32 = 8;
-const NPU_PRIMARY_ORD: u32 = 9;
-const DRIVE_PRIMARY_ORD: u32 = 10;
-const NETWORK_PRIMARY_ORD: u32 = 11;
-const BATTERY_PRIMARY_ORD: u32 = 12;
-const MAX_SPEED_LENGTH: u32 = 12; // e.g. "123.45 MiB/s"
-const MAX_STORAGE_LENGTH: u32 = 10; // e.g. "123.45 MiB"
-const MAX_PERCENTAGE_LENGTH: u32 = 7; // e.g. "100.0 %"
-const MAX_PID_LENGTH: u32 = decimal_digits(libc::pid_t::MAX);
+use crate::ui::model::Model;
 
-const fn decimal_digits(n: i32) -> u32 {
-    if n < 10 {
-        1
-    } else {
-        1 + decimal_digits(n / 10)
-    }
+/// Kicker, title and description shown in the sheet header
+pub struct Head {
+    pub kick: &'static str,
+    pub title: &'static str,
+    pub desc: String,
 }
 
-#[macro_export]
-macro_rules! add_column {
-    (
-        this: $this:expr,
-        column_view: $column_view:expr,
-        entry_type: $entry_type:ty,
-        title: $title:expr,
-        property: $property:ident,
-        value_type: $value_type:ty,
-        min_chars: $min_chars:expr,
-        $(xalign: $xalign:expr,)?
-        sorter: $sorter:ident,
-        convert: $convert:expr,
-        settings_show: $settings_show:ident,
-        settings_connect: $settings_connect:ident $(,)?
-    ) => {{
-        let factory = gtk::SignalListItemFactory::new();
-        let col = gtk::ColumnViewColumn::new(Some(&$title), Some(factory.clone()));
-        col.set_resizable(true);
-
-        let title_clone = $title.clone();
-        factory.connect_setup(clone!(
-            #[weak(rename_to = this)]
-            $this,
-            move |_factory, item| {
-                let item = item.downcast_ref::<gtk::ListItem>().unwrap();
-
-                let row = gtk::Inscription::new(None);
-                row.set_min_chars($min_chars);
-                $( row.set_xalign($xalign); )?
-
-                let label = title_clone.clone();
-                row.connect_text_notify(move |inscription| {
-                    inscription.update_property(&[Property::Label(&format!(
-                        "{}: {}",
-                        label,
-                        inscription.text().unwrap_or_default()
-                    ))]);
-                });
-
-                item.set_child(Some(&row));
-
-                add_column!(@bind item, $entry_type, $property, $value_type, row, $convert);
-
-                this.add_gestures(item);
-            }
-        ));
-
-        factory.connect_teardown(move |_factory, item| {
-            let item = item.downcast_ref::<gtk::ListItem>().unwrap();
-            item.set_child(None::<&gtk::Inscription>);
-        });
-
-        let sorter = add_column!(@sorter $sorter, $entry_type, $property);
-        col.set_sorter(Some(&sorter));
-        col.set_visible(SETTINGS.$settings_show());
-        $column_view.append_column(&col);
-
-        SETTINGS.$settings_connect(clone!(
-            #[weak]
-            col,
-            move |visible| col.set_visible(visible)
-        ));
-
-        col
-    }};
-
-    // With convert closure
-    (@bind $item:expr, $entry_type:ty, $property:ident, $value_type:ty, $row:expr, $convert:expr) => {
-        $item
-            .property_expression("item")
-            // a tree list wraps each entry in a row
-            .chain_closure::<$entry_type>(closure!(|_: Option<Object>, o: Option<Object>| {
-                o.and_then(|o| match o.downcast::<gtk::TreeListRow>() {
-                    Ok(row) => row.item(),
-                    Err(o) => Some(o),
-                })
-                .and_downcast::<$entry_type>()
-            }))
-            .chain_property::<$entry_type>(stringify!($property))
-            .chain_closure::<String>(closure!(|_: Option<Object>, val: $value_type| {
-                ($convert)(val)
-            }))
-            .bind(&$row, "text", Widget::NONE);
-    };
-
-    (@sorter numeric, $entry_type:ty, $property:ident) => {
-        NumericSorter::builder()
-            .sort_order(SortType::Ascending)
-            .expression(gtk::PropertyExpression::new(
-                <$entry_type>::static_type(),
-                None::<&gtk::Expression>,
-                stringify!($property),
-            ))
-            .build()
-    };
-
-    (@sorter string, $entry_type:ty, $property:ident) => {
-        StringSorter::builder()
-            .ignore_case(true)
-            .expression(gtk::PropertyExpression::new(
-                <$entry_type>::static_type(),
-                None::<&gtk::Expression>,
-                stringify!($property),
-            ))
-            .build()
-    };
+pub trait Page {
+    fn id(&self) -> &'static str;
+    fn root(&self) -> gtk::Widget;
+    fn head(&self, m: &Model) -> Head;
+    /// A control shown after the title (segmented box, device switch)
+    fn extra(&self) -> Option<gtk::Widget> {
+        None
+    }
+    /// Needs the process analysis every tick while shown
+    fn needs_hx(&self) -> bool {
+        false
+    }
+    fn update(&self, m: &Model);
+    fn shown(&self) {}
+    fn hidden(&self) {}
+    fn search(&self, _q: &str) {}
 }
-
-pub static NICE_TO_LABEL: LazyLock<HashMap<Niceness, (String, u32)>> = LazyLock::new(|| {
-    let mut hash_map = HashMap::new();
-
-    for i in -20..=-8 {
-        hash_map.insert(
-            Niceness::try_new(i).unwrap(),
-            (pi18n("process priority", "Very High"), 0),
-        );
-    }
-
-    for i in -7..=-3 {
-        hash_map.insert(
-            Niceness::try_new(i).unwrap(),
-            (pi18n("process priority", "High"), 1),
-        );
-    }
-
-    for i in -2..=2 {
-        hash_map.insert(
-            Niceness::try_new(i).unwrap(),
-            (pi18n("process priority", "Normal"), 2),
-        );
-    }
-
-    for i in 3..=6 {
-        hash_map.insert(
-            Niceness::try_new(i).unwrap(),
-            (pi18n("process priority", "Low"), 3),
-        );
-    }
-
-    for i in 7..=19 {
-        hash_map.insert(
-            Niceness::try_new(i).unwrap(),
-            (pi18n("process priority", "Very Low"), 4),
-        );
-    }
-
-    hash_map
-});

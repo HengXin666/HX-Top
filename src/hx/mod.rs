@@ -2,7 +2,10 @@
 
 pub mod cli;
 pub mod collector;
+pub mod desktop;
+pub mod devices;
 pub mod format;
+pub mod frame;
 pub mod kill;
 pub mod machine;
 pub mod names;
@@ -10,6 +13,7 @@ pub mod origin;
 pub mod ports;
 pub mod problems;
 pub mod procfs;
+pub mod procs_model;
 pub mod rules;
 pub mod shares;
 pub mod storage;

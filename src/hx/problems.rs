@@ -34,7 +34,7 @@ pub const THRESHOLDS: Thresholds = Thresholds {
     crash_min_count: 2,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProblemKind {
     IdleHeavy,
