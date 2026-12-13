@@ -11,6 +11,14 @@
         <attribute name="action">app.shortcuts</attribute>
       </item>
       <item>
+        <attribute name="label">检查更新</attribute>
+        <attribute name="action">app.check-update</attribute>
+      </item>
+      <item>
+        <attribute name="label">启动时检查更新</attribute>
+        <attribute name="action">app.update-on-launch</attribute>
+      </item>
+      <item>
         <attribute name="label">关于 HX-Top</attribute>
         <attribute name="action">app.about</attribute>
       </item>

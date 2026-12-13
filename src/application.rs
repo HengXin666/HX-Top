@@ -50,6 +50,7 @@ mod imp {
                 .expect("Window already set.");
 
             app.main_window().present();
+            crate::ui::update_ui::check_on_launch(app.main_window().upcast_ref());
         }
 
         fn startup(&self) {
@@ -143,6 +144,28 @@ impl Application {
             }
         ));
         self.add_action(&action_about);
+
+        // Check for updates
+        let action_check_update = gio::SimpleAction::new("check-update", None);
+        action_check_update.connect_activate(clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| {
+                crate::ui::update_ui::check_now(this.main_window().upcast_ref());
+            }
+        ));
+        self.add_action(&action_check_update);
+        let action_update_on_launch = gio::SimpleAction::new_stateful(
+            "update-on-launch",
+            None,
+            &crate::ui::update_ui::auto_enabled().to_variant(),
+        );
+        action_update_on_launch.connect_activate(|action, _| {
+            let on = !action.state().and_then(|s| s.get::<bool>()).unwrap_or(true);
+            crate::ui::update_ui::set_auto(on);
+            action.set_state(&on.to_variant());
+        });
+        self.add_action(&action_update_on_launch);
 
         // End App/Process
         let action_end_app_process = gio::SimpleAction::new("end-app-process", None);

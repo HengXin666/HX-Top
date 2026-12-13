@@ -123,5 +123,6 @@ pub mod hx_tiles;
 pub mod pages;
 pub mod palette;
 pub mod sidebar_info;
+pub mod update_ui;
 pub mod widgets;
 pub mod window;
