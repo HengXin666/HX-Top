@@ -6,5 +6,5 @@ option(
     'development'
   ],
   value: 'development',
-  description: 'The build profile for Resources. One of "default" or "development".'
+  description: 'The build profile for HX-Top. One of "default" or "development".'
 )

@@ -41,52 +41,52 @@ mod imp {
         pid: Cell<i32>,
 
         #[property(get, set)]
-        cpu_usage: Cell<f32>,
+        pub(super) cpu_usage: Cell<f32>,
 
         #[property(get, set)]
-        memory_usage: Cell<u64>,
+        pub(super) memory_usage: Cell<u64>,
 
         #[property(get, set)]
-        swap_usage: Cell<u64>,
+        pub(super) swap_usage: Cell<u64>,
 
         #[property(get, set)]
-        combined_memory_usage: Cell<u64>,
+        pub(super) combined_memory_usage: Cell<u64>,
 
         #[property(get, set)]
-        read_speed: Cell<f64>, // will be -1.0 if read data is not available
+        pub(super) read_speed: Cell<f64>, // will be -1.0 if read data is not available
 
         #[property(get, set)]
-        read_total: Cell<i64>, // will be -1 if read data is not available
+        pub(super) read_total: Cell<i64>, // will be -1 if read data is not available
 
         #[property(get, set)]
-        write_speed: Cell<f64>, // will be -1.0 if write data is not available
+        pub(super) write_speed: Cell<f64>, // will be -1.0 if write data is not available
 
         #[property(get, set)]
-        write_total: Cell<i64>, // will be -1 if write data is not available
+        pub(super) write_total: Cell<i64>, // will be -1 if write data is not available
 
         #[property(get, set)]
-        gpu_usage: Cell<f32>,
+        pub(super) gpu_usage: Cell<f32>,
 
         #[property(get, set)]
-        enc_usage: Cell<f32>,
+        pub(super) enc_usage: Cell<f32>,
 
         #[property(get, set)]
-        dec_usage: Cell<f32>,
+        pub(super) dec_usage: Cell<f32>,
 
         #[property(get, set)]
-        gpu_mem_usage: Cell<u64>,
+        pub(super) gpu_mem_usage: Cell<u64>,
 
         #[property(get, set)]
-        total_cpu_time: Cell<f64>,
+        pub(super) total_cpu_time: Cell<f64>,
 
         #[property(get, set)]
-        user_cpu_time: Cell<f64>,
+        pub(super) user_cpu_time: Cell<f64>,
 
         #[property(get, set)]
-        system_cpu_time: Cell<f64>,
+        pub(super) system_cpu_time: Cell<f64>,
 
         #[property(get, set)]
-        niceness: Cell<i8>,
+        pub(super) niceness: Cell<i8>,
 
         #[property(get = Self::cgroup, set = Self::set_cgroup)]
         cgroup: Cell<Option<glib::GString>>,
@@ -233,40 +233,61 @@ impl ProcessEntry {
     pub fn update(&self, process: &Process) {
         trace!("Refreshing ProcessEntry ({})…", process.data.pid);
 
-        self.set_icon(&process.icon);
+        // a notify re-renders every bound cell, so only values that moved are set
+        // read the fields directly: the generated getters go through a GValue per call
+        let imp = self.imp();
+        macro_rules! set {
+            ($get:ident, $set:ident, $value:expr) => {{
+                let value = $value;
+                if imp.$get.get() != value {
+                    self.$set(value);
+                }
+            }};
+        }
 
-        self.set_cpu_usage(process.cpu_time_ratio());
-        self.set_memory_usage(process.data.memory_usage as u64);
-        self.set_swap_usage(process.data.swap_usage as u64);
-        self.set_combined_memory_usage(
+        if self.icon() != process.icon {
+            self.set_icon(&process.icon);
+        }
+        set!(cpu_usage, set_cpu_usage, process.cpu_time_ratio());
+        set!(memory_usage, set_memory_usage, process.data.memory_usage as u64);
+        set!(swap_usage, set_swap_usage, process.data.swap_usage as u64);
+        set!(
+            combined_memory_usage,
+            set_combined_memory_usage,
             process
                 .data
                 .memory_usage
-                .saturating_add(process.data.swap_usage) as u64,
+                .saturating_add(process.data.swap_usage) as u64
         );
-        self.set_read_speed(process.read_speed().unwrap_or(-1.0));
-        self.set_read_total(
+        set!(read_speed, set_read_speed, process.read_speed().unwrap_or(-1.0));
+        set!(
+            read_total,
+            set_read_total,
             process
                 .data
                 .read_bytes
-                .map_or(-1, |read_total| read_total as i64),
+                .map_or(-1, |read_total| read_total as i64)
         );
-        self.set_write_speed(process.write_speed().unwrap_or(-1.0));
-        self.set_write_total(
+        set!(write_speed, set_write_speed, process.write_speed().unwrap_or(-1.0));
+        set!(
+            write_total,
+            set_write_total,
             process
                 .data
                 .write_bytes
-                .map_or(-1, |write_total| write_total as i64),
+                .map_or(-1, |write_total| write_total as i64)
         );
-        self.set_gpu_usage(process.gpu_usage());
-        self.set_enc_usage(process.enc_usage());
-        self.set_dec_usage(process.dec_usage());
-        self.set_gpu_mem_usage(process.gpu_mem_usage());
-        self.set_user_cpu_time((process.data.user_cpu_time as f64) / (*TICK_RATE as f64));
-        self.set_system_cpu_time((process.data.system_cpu_time as f64) / (*TICK_RATE as f64));
-        self.set_total_cpu_time(self.user_cpu_time() + self.system_cpu_time());
-        self.set_niceness(*process.data.niceness);
-        (*self.imp().affinity.borrow_mut()).clone_from(&process.data.affinity);
+        set!(gpu_usage, set_gpu_usage, process.gpu_usage());
+        set!(enc_usage, set_enc_usage, process.enc_usage());
+        set!(dec_usage, set_dec_usage, process.dec_usage());
+        set!(gpu_mem_usage, set_gpu_mem_usage, process.gpu_mem_usage());
+        let user = (process.data.user_cpu_time as f64) / (*TICK_RATE as f64);
+        let system = (process.data.system_cpu_time as f64) / (*TICK_RATE as f64);
+        set!(user_cpu_time, set_user_cpu_time, user);
+        set!(system_cpu_time, set_system_cpu_time, system);
+        set!(total_cpu_time, set_total_cpu_time, user + system);
+        set!(niceness, set_niceness, *process.data.niceness);
+        (*imp.affinity.borrow_mut()).clone_from(&process.data.affinity);
     }
 
     pub fn affinity(&self) -> Vec<bool> {

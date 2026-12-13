@@ -27,7 +27,7 @@ fn main() -> Result<()> {
     // Initialize logger
     pretty_env_logger::init();
 
-    info!("Starting resources-processes…");
+    info!("Starting hx-top-processes…");
 
     debug!("Parsing arguments…");
     let args = Args::parse();

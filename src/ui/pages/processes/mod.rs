@@ -53,6 +53,9 @@ static LONGEST_PRIORITY_LABEL: LazyLock<u32> = LazyLock::new(|| {
 });
 
 const MAX_TIME_LENGTH: u32 = 12; // e.g. "123:45:67.69"
+/// A full re-sort rebinds every visible row, so changed values reorder the list at most this often;
+/// new processes are still sorted into place as they arrive
+const RESORT_EVERY: std::time::Duration = std::time::Duration::from_secs(4);
 
 mod imp {
     use std::{
@@ -78,7 +81,7 @@ mod imp {
 
     #[derive(CompositeTemplate, Properties)]
     #[properties(wrapper_type = super::ResProcesses)]
-    #[template(resource = "/net/nokyan/Resources/ui/pages/processes.ui")]
+    #[template(resource = "/com/hengxin666/HXTop/ui/pages/processes.ui")]
     pub struct ResProcesses {
         #[template_child]
         pub toast_overlay: TemplateChild<adw::ToastOverlay>,
@@ -119,6 +122,9 @@ mod imp {
         pub popped_over_process: RefCell<Option<ProcessEntry>>,
 
         pub columns: RefCell<Vec<ColumnViewColumn>>,
+
+        /// when the rows were last re-sorted by their changed values
+        pub sorted_at: Cell<Option<std::time::Instant>>,
 
         #[property(get)]
         uses_progress_bar: Cell<bool>,
@@ -184,6 +190,7 @@ mod imp {
                 tab_id: Cell::new(glib::GString::from(TAB_ID)),
                 popped_over_process: Default::default(),
                 columns: Default::default(),
+                sorted_at: Default::default(),
                 graph_locked_max_y: Cell::new(true),
                 primary_ord: Cell::new(PROCESSES_PRIMARY_ORD),
                 secondary_ord: Default::default(),
@@ -1037,6 +1044,7 @@ impl ResProcesses {
 
     pub fn refresh_processes_list(&self, apps_context: &AppsContext) {
         let imp = self.imp();
+        let started = std::time::Instant::now();
 
         if imp.info_dialog_closed.get() {
             let _ = imp.open_info_dialog.take();
@@ -1104,10 +1112,27 @@ impl ResProcesses {
             .map(ProcessEntry::new)
             .collect();
         store.extend_from_slice(&items);
+        let updated = started.elapsed();
 
-        if let Some(sorter) = imp.column_view.borrow().sorter() {
-            sorter.changed(gtk::SorterChange::Different);
+        let due = imp
+            .sorted_at
+            .get()
+            .is_none_or(|t| t.elapsed() >= RESORT_EVERY);
+        if due {
+            if let Some(sorter) = imp.column_view.borrow().sorter() {
+                sorter.changed(gtk::SorterChange::Different);
+            }
+            imp.sorted_at.set(Some(std::time::Instant::now()));
         }
+        log::debug!(
+            "processes list: {} rows, update {updated:.2?}, resort {}",
+            store.n_items(),
+            if due {
+                format!("{:.2?}", started.elapsed() - updated)
+            } else {
+                "skipped".into()
+            }
+        );
 
         self.set_tab_usage_string(i18n_f(
             "Running Processes: {}",

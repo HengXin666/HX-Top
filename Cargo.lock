@@ -802,6 +802,43 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "135b12329e5e3ce057a9f972339ea52bc954fe1e9358ef27f95e89716fbc5424"
 
 [[package]]
+name = "hx-top"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "clap",
+ "futures",
+ "gettext-rs",
+ "glob",
+ "gtk4",
+ "lazy-regex",
+ "libadwaita",
+ "libc",
+ "log",
+ "neli-wifi",
+ "nix",
+ "num_cpus",
+ "nvml-wrapper",
+ "pastey",
+ "path-dedot",
+ "plotters",
+ "plotters-cairo",
+ "pretty_assertions",
+ "pretty_env_logger",
+ "process-data",
+ "rmp-serde",
+ "ron",
+ "rust-ini",
+ "serde",
+ "serde_json",
+ "soup3",
+ "strum",
+ "strum_macros",
+ "sysconf",
+]
+
+[[package]]
 name = "ident_case"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1341,42 +1378,6 @@ name = "regex-syntax"
 version = "0.8.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc897dd8d9e8bd1ed8cdad82b5966c3e0ecae09fb1907d58efaa013543185d0a"
-
-[[package]]
-name = "resources"
-version = "1.10.2"
-dependencies = [
- "anyhow",
- "async-channel",
- "clap",
- "futures",
- "gettext-rs",
- "glob",
- "gtk4",
- "lazy-regex",
- "libadwaita",
- "libc",
- "log",
- "neli-wifi",
- "nix",
- "num_cpus",
- "nvml-wrapper",
- "pastey",
- "path-dedot",
- "plotters",
- "plotters-cairo",
- "pretty_assertions",
- "pretty_env_logger",
- "process-data",
- "rmp-serde",
- "ron",
- "rust-ini",
- "serde_json",
- "soup3",
- "strum",
- "strum_macros",
- "sysconf",
-]
 
 [[package]]
 name = "rmp"

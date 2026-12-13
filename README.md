@@ -1,130 +1,56 @@
-# ⚠️ Resources is now part of [GNOME Incubator](https://gitlab.gnome.org/GNOME/Incubator/resources)! All further development and discussion will happen on GNOME GitLab
+# HX-Top
 
----
+Linux 任务管理器, 回答三个问题: 哪些进程需要处理, 它是干什么的, 是谁启动的。
 
-# Resources
+- **总览** (默认首页): CPU 曲线和每个逻辑核心的热度条, 内存加交换按来源分组堆叠, 显卡, 每块磁盘的读写, 有流量的网卡, 最该处理的几个问题
+- **问题清单**: 闲置但占着大量内存或交换, 同一仓库里命令行完全相同的重复进程, 持续吃 CPU, 反复崩溃 (coredumpctl)
+- **来源**: 顺着父进程链找到源头 (终端, IDE, Agent CLI, systemd unit), 把工作目录归到 git 仓库或 Agent 工作树, 列出监听端口, 按来源合计内存加交换, 整组结束
+- 常见进程 (vite, docusaurus, gradle, kotlin daemon, playwright, mihomo, qemu ...) 用白话说明是什么, 能不能关
+- 上游 Resources 原有的应用, 进程, 处理器, 内存, 显卡, 磁盘, 网络, 电池页面都保留
 
-<a href='https://flathub.org/apps/net.nokyan.Resources'><img width='240' alt='Download on Flathub' src='https://flathub.org/api/badge?svg&locale=en'/></a>
+## 给 Agent 的命令行
 
-[![GNOME Circle](https://circle.gnome.org/assets/button/badge.svg
-)](https://apps.gnome.org/app/net.nokyan.Resources/) [![Please do not theme this app](https://stopthemingmy.app/badge.svg)](https://stopthemingmy.app)  
-
-Resources is a simple yet powerful monitor for your system resources and processes, written in Rust and using GTK 4 and libadwaita for its GUI. It’s capable of displaying usage and details of your CPU, memory, GPUs, NPUs, network interfaces and block devices. It’s also capable of listing and terminating running graphical applications as well as processes.
-
-Resources is *not* a program that will try to display every single possible piece of information about each tiny part of your device. Instead, it aims to strike a balance between information richness, user-friendliness and a balanced user interface — showing you most of the information most of you need most of the time.
-
-<details>
-  <summary><b>Click me for screenshots!</b></summary>
-
-  ![Apps View](data/resources/screenshots/1.png?raw=true "Apps View")
-
-  ![Processes View](data/resources/screenshots/2.png?raw=true "Processes View")
-
-  ![Processor View](data/resources/screenshots/3.png?raw=true "Processor View")
-
-  ![Memory View](data/resources/screenshots/4.png?raw=true "Memory View")
-
-  ![GPU View](data/resources/screenshots/5.png?raw=true "GPU View")
-
-  ![Drive View](data/resources/screenshots/6.png?raw=true "Drive View")
-
-  ![Network Interface View](data/resources/screenshots/7.png?raw=true "Network Interface View")
-
-  ![Battery View](data/resources/screenshots/8.png?raw=true "Battery View")
-  
-</details>
-
-## Installing
-
-The **official** and **only supported** way of installing Resources is using Flatpak. Simply use your graphical software manager like GNOME Software or Discover to install Resources from Flathub or type ``flatpak install flathub net.nokyan.Resources`` in your terminal.
-Please keep in mind that you need to have Flathub set up on your device. You can find out how to set up Flathub [here](https://flathub.org/setup).
-
-### Unofficial Packages
-
-Resources has been packaged for some Linux distributions by volunteers. Keep in mind that these are not supported.
-If you’re packaging Resources for another distribution, feel free to send a pull request to add your package to this list!
-
-#### Arch Linux
-
-Unofficially packaged in the [extra](https://archlinux.org/packages/extra/x86_64/resources/) repository.
-
-You can install Resources using `pacman` with no further configuration required.
+不启动界面, 直接输出 JSON:
 
 ```sh
-pacman -S resources
+hx-top --json snapshot [--sample-ms N]   # 每个进程的来源, 工作区, 端口, 命中的规则
+hx-top --json problems [--sample-ms N]   # 问题清单
+hx-top --json explain <pid>              # 这是什么, 谁启动的, 能不能关
+hx-top --json kill-group <id> [--grace-secs N] [--dry-run]
 ```
 
-#### Fedora
+`kill-group` 先发 SIGTERM, 宽限期后仍在的再发 SIGKILL; 来源本身, 桌面组件和其他用户的进程不会动。
 
-Unofficially packaged in [Copr](https://copr.fedorainfracloud.org/coprs/atim/resources/) for Fedora 39 and newer.
+## 构建
 
-You first need to enable the `atim/resources` Copr repository and then use `dnf` to install Resources.
+依赖: GTK ≥ 4.12, libadwaita ≥ 1.8, glib ≥ 2.66, Rust ≥ 1.85, meson, ninja。
 
 ```sh
-dnf copr enable atim/resources
-dnf install resources
+meson setup build-rel --prefix=$HOME/.local/opt/hx-top
+ninja -C build-rel install
+$HOME/.local/opt/hx-top/bin/hx-top
 ```
 
-#### Nix
-
-Unofficially packaged for Nix/NixOS. The Flatpak version is [known to have issues](https://github.com/nokyan/resources/issues/76) with showing running apps and processes on NixOS, which the native package may resolve.
-
-In `configuration.nix`:
-```
-environment.systemPackages = [
-  pkgs.resources
-];
-```
-
-## Building
-
-You can also build Resources yourself using either Meson directly or preferably using Flatpak Builder.
-
-### Build Dependencies
-
-- `glib-2.0` ≥ 2.66
-- `gio-2.0` ≥ 2.66
-- `gtk-4` ≥ 4.12
-- `libadwaita-1` ≥ 1.8
-- `cargo`
-
-Other dependencies are handled by `cargo`.
-Resources’ minimum supported Rust version (MSRV) is **1.85.0**.
-
-### Runtime Dependencies
-
-These dependencies are not needed to build Resources but Resources may lack certain functionalities when they are not present.
-
-- `systemd` (needed for app detection using cgroups)
-- `polkit` (needed for executing privileged actions like killing certain processes)
-
-### Building Using Flatpak Builder
+装到非系统前缀时, 启动前要让 GTK 找到 GSettings schema:
 
 ```sh
-flatpak install org.gnome.Sdk//49 org.freedesktop.Sdk.Extension.rust-stable//25.08 org.gnome.Platform//49 org.freedesktop.Sdk.Extension.llvm21//25.08
-flatpak-builder --user flatpak_app build-aux/net.nokyan.Resources.Devel.json
+P=$HOME/.local/opt/hx-top
+GSETTINGS_SCHEMA_DIR=$P/share/glib-2.0/schemas XDG_DATA_DIRS=$P/share:/usr/share $P/bin/hx-top
 ```
 
-If you use [GNOME Builder](https://apps.gnome.org/app/org.gnome.Builder/) or Visual Studio Code with the [Flatpak extension](https://marketplace.visualstudio.com/items?itemName=bilelmoussaoui.flatpak-vscode), Resources can be built and run automatically.
+测试: `cargo test` (先跑过一次 `meson setup`, 它会生成 `src/config.rs`)。
 
-### Building Natively Using Meson
+## 性能约定
 
-```sh
-meson . build --prefix=/usr/local
-ninja -C build install
-```
+- 没有常驻守护进程, 关掉窗口就不再占用
+- 采集读 /proc 和 sysfs, 不起子进程轮询
+- 窗口失去焦点时刷新放慢 3 倍, 被遮住或最小化时放慢 10 倍; 进程数据只在应用, 进程, 问题清单, 来源或总览页显示时采集
+- `HX_TOP_FRAME_STATS=1` 每 5 秒打印帧率, 最长帧间隔, 布局和绘制耗时, 以及主循环卡顿
 
-## Running
+## 来源与许可
 
-Running Resources is as simple as typing `flatpak run net.nokyan.Resources` into a terminal or running it from your app launcher.
-If you’ve built Resources natively or installed it from a traditional package manager such as `apt` or `dnf`, or if you’ve built Resources yourself, typing `resources` in a terminal will start Resources.
-If you’ve built Resources as a Flatpak, type `flatpak-builder --run flatpak_app build-aux/net.nokyan.Resources.Devel.json resources` into your terminal or use one of the aforementioned IDEs to do that automatically.
+HX-Top 是 [nokyan/resources](https://github.com/nokyan/resources) (现为 [GNOME Incubator 的 Resources](https://gitlab.gnome.org/GNOME/Incubator/resources)) 的分支, 上游的界面, 硬件采集和进程管理代码都来自那里, 感谢 nokyan 和所有贡献者。
 
-## Contributing
+本项目沿用上游许可: GNU General Public License v3.0 或更新版本 (GPL-3.0-or-later), 全文见 [LICENSE](LICENSE)。你可以按 GPL 的条款自由使用, 修改和再发布; 本程序不附带任何担保。
 
-If you have an idea, bug report, question or something else, don’t hesitate to [open an issue](https://github.com/nokyan/resources/issues)! Translations are always welcome but need to go through [GNOME Damned Lies](https://l10n.gnome.org/module/resources/), ordinary pull requests for translation changes cannot be accepted anymore.
-
-## Code of Conduct
-
-Resources follows the [GNOME Code of Conduct](/CODE_OF_CONDUCT.md).
-All communications in project spaces are expected to follow it.
+行为准则沿用 [GNOME Code of Conduct](CODE_OF_CONDUCT.md)。

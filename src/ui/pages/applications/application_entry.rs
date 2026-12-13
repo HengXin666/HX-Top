@@ -208,21 +208,38 @@ impl ApplicationEntry {
     pub fn update(&self, app: &App, apps_context: &AppsContext) {
         trace!("Refreshing ApplicationEntry ({})…", app.display_name);
 
-        self.set_cpu_usage(app.cpu_time_ratio(apps_context));
-        self.set_memory_usage(app.memory_usage(apps_context) as u64);
-        self.set_swap_usage(app.swap_usage(apps_context) as u64);
-        self.set_combined_memory_usage(
-            app.memory_usage(apps_context)
-                .saturating_add(app.swap_usage(apps_context)) as u64,
+        // a notify re-renders every bound cell, so only values that moved are set
+        macro_rules! set {
+            ($get:ident, $set:ident, $value:expr) => {{
+                let value = $value;
+                if self.$get() != value {
+                    self.$set(value);
+                }
+            }};
+        }
+
+        let memory = app.memory_usage(apps_context);
+        let swap = app.swap_usage(apps_context);
+        set!(cpu_usage, set_cpu_usage, app.cpu_time_ratio(apps_context));
+        set!(memory_usage, set_memory_usage, memory as u64);
+        set!(swap_usage, set_swap_usage, swap as u64);
+        set!(
+            combined_memory_usage,
+            set_combined_memory_usage,
+            memory.saturating_add(swap) as u64
         );
-        self.set_read_speed(app.read_speed(apps_context));
-        self.set_read_total(app.read_total(apps_context));
-        self.set_write_speed(app.write_speed(apps_context));
-        self.set_write_total(app.write_total(apps_context));
-        self.set_gpu_usage(app.gpu_usage(apps_context));
-        self.set_enc_usage(app.enc_usage(apps_context));
-        self.set_dec_usage(app.dec_usage(apps_context));
-        self.set_gpu_mem_usage(app.gpu_mem_usage(apps_context));
-        self.set_running_processes(app.running_processes() as u32);
+        set!(read_speed, set_read_speed, app.read_speed(apps_context));
+        set!(read_total, set_read_total, app.read_total(apps_context));
+        set!(write_speed, set_write_speed, app.write_speed(apps_context));
+        set!(write_total, set_write_total, app.write_total(apps_context));
+        set!(gpu_usage, set_gpu_usage, app.gpu_usage(apps_context));
+        set!(enc_usage, set_enc_usage, app.enc_usage(apps_context));
+        set!(dec_usage, set_dec_usage, app.dec_usage(apps_context));
+        set!(gpu_mem_usage, set_gpu_mem_usage, app.gpu_mem_usage(apps_context));
+        set!(
+            running_processes,
+            set_running_processes,
+            app.running_processes() as u32
+        );
     }
 }

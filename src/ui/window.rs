@@ -30,6 +30,7 @@ use crate::utils::settings::SETTINGS;
 
 use super::pages::applications;
 use super::pages::gpu::ResGPU;
+use super::pages::hx_overview;
 use super::pages::network::ResNetwork;
 use super::pages::npu::ResNPU;
 
@@ -66,7 +67,7 @@ mod imp {
     use process_data::{gpu_usage::GpuIdentifier, pci_slot::PciSlot};
 
     #[derive(Debug, CompositeTemplate)]
-    #[template(resource = "/net/nokyan/Resources/ui/window.ui")]
+    #[template(resource = "/com/hengxin666/HXTop/ui/window.ui")]
     pub struct MainWindow {
         #[template_child]
         pub split_view: TemplateChild<adw::OverlaySplitView>,
@@ -264,6 +265,7 @@ impl MainWindow {
         }
 
         imp.resources_sidebar.set_stack(&imp.content_stack);
+        crate::ui::hx_driver::install(self);
 
         if ARGS.disable_process_monitoring {
             self.remove_page(imp.apps_page.child().downcast_ref().unwrap());
@@ -390,7 +392,7 @@ impl MainWindow {
         }
     }
 
-    fn get_selected_page(&self) -> Option<Widget> {
+    pub(crate) fn get_selected_page(&self) -> Option<Widget> {
         self.imp()
             .content_stack
             .visible_child()
@@ -580,13 +582,15 @@ impl MainWindow {
             battery_data.push(BatteryData::new(path));
         }
 
-        let process_data = if ARGS.disable_process_monitoring {
+        let process_data = if ARGS.disable_process_monitoring
+            || !crate::ui::hx_driver::upstream_processes_wanted()
+        {
             Vec::new()
         } else {
             Process::all_data()
                 .inspect_err(|e| {
                     warn!(
-                        "Unable to update process and app data! Is resources-processes running?\n{e}\n{}",
+                        "Unable to update process and app data! Is hx-top-processes running?\n{e}\n{}",
                         e.backtrace()
                     );
                 })
@@ -645,18 +649,38 @@ impl MainWindow {
             process_data,
         } = refresh_data;
 
+        if let Some(overview) = crate::ui::hx_driver::visible_overview(self) {
+            overview.apply_tick(self.overview_tick(
+                cpu_data.as_ref(),
+                mem_data.as_ref(),
+                &gpu_data,
+                &drive_data,
+                &network_data,
+            ));
+        }
+
         /*
          * Apps and processes
          */
 
+        // process data is only gathered while the Apps or Processes page is shown
+        let have_processes = !process_data.is_empty();
         let mut apps_context = imp.apps_context.borrow_mut();
-        apps_context.refresh(process_data);
+        if have_processes {
+            let started = Instant::now();
+            apps_context.refresh(process_data);
+            trace!("Apps context refresh took {:.2?}", started.elapsed());
+        }
 
-        // if CTRL is held, don't update apps and processes like Windows Task Manager
-        if !imp.pause_updates.get() {
-            trace!("Skipping visual apps and processes updates");
-            imp.apps.refresh_apps_list(&apps_context);
-            imp.processes.refresh_processes_list(&apps_context);
+        // if CTRL is held, don't update apps and processes like Windows Task Manager;
+        // only the list on screen is updated, the other catches up when it is shown
+        if have_processes && !imp.pause_updates.get() {
+            let selected = self.get_selected_page();
+            if selected.as_ref().is_some_and(|p| p.is::<ResApplications>()) {
+                imp.apps.refresh_apps_list(&apps_context);
+            } else if selected.as_ref().is_some_and(|p| p.is::<ResProcesses>()) {
+                imp.processes.refresh_processes_list(&apps_context);
+            }
         }
 
         /*
@@ -872,10 +896,11 @@ impl MainWindow {
             // if this is our first refresh, we want to set the opening view to what it was when the last session was
             // ended or whatever the user has supplied via CLI arg
             if first_refresh {
+                // HX-Top always lands on the overview unless a tab is asked for
                 let page_to_open = ARGS
                     .open_tab_id
                     .clone()
-                    .unwrap_or_else(|| SETTINGS.last_viewed_page());
+                    .unwrap_or_else(|| "overview".to_string());
 
                 // yes, this is bad and O(n).
                 for page in imp.content_stack.pages().iter::<gtk::StackPage>().flatten() {
@@ -895,7 +920,8 @@ impl MainWindow {
             }
 
             // Total time before next ui refresh
-            let total_delay = SETTINGS.refresh_speed().ui_refresh_interval();
+            let total_delay = SETTINGS.refresh_speed().ui_refresh_interval()
+                * crate::ui::hx_driver::background_factor(self);
 
             // Reasonable timespan before total_delay ends to gather all data
             let gather_time = 0.2;
@@ -906,6 +932,66 @@ impl MainWindow {
             tx_wait.send(()).unwrap();
 
             timeout_future(Duration::from_secs_f32(gather_time)).await;
+        }
+    }
+
+    fn overview_tick(
+        &self,
+        cpu: Option<&CpuData>,
+        mem: Option<&Result<MemoryData>>,
+        gpus: &[GpuData],
+        drives: &[DriveData],
+        nics: &[NetworkData],
+    ) -> hx_overview::Tick {
+        let gpu_pages = self.imp().gpu_pages.borrow();
+        hx_overview::Tick {
+            cpu: cpu.map(|c| {
+                c.new_thread_usages
+                    .iter()
+                    .map(|u| u.as_ref().ok().copied())
+                    .collect()
+            }),
+            mem: mem.and_then(|m| m.as_ref().ok()).map(|m| {
+                (
+                    m.total_mem as u64,
+                    m.available_mem as u64,
+                    m.total_swap as u64,
+                    m.free_swap as u64,
+                )
+            }),
+            gpus: gpus
+                .iter()
+                .map(|g| hx_overview::GpuTick {
+                    name: gpu_pages
+                        .get(&g.gpu_identifier)
+                        .and_then(|(gpu, _)| gpu.name().ok())
+                        .unwrap_or_else(|| "显卡".into()),
+                    usage: g.usage_fraction,
+                    used_vram: g.used_vram,
+                    total_vram: g.total_vram,
+                })
+                .collect(),
+            disks: drives
+                .iter()
+                .filter(|d| !d.is_virtual)
+                .map(|d| hx_overview::IoTick {
+                    name: match &d.inner.model {
+                        Some(model) => format!("{model} ({})", d.inner.block_device),
+                        None => d.inner.block_device.clone(),
+                    },
+                    a: d.disk_stats.get("read_sectors").map(|s| *s as u64 * 512),
+                    b: d.disk_stats.get("write_sectors").map(|s| *s as u64 * 512),
+                })
+                .collect(),
+            nics: nics
+                .iter()
+                .filter(|n| !n.is_virtual)
+                .map(|n| hx_overview::IoTick {
+                    name: n.inner.interface_name.to_string_lossy().into_owned(),
+                    a: n.received_bytes.as_ref().ok().map(|b| *b as u64),
+                    b: n.sent_bytes.as_ref().ok().map(|b| *b as u64),
+                })
+                .collect(),
         }
     }
 
@@ -1231,7 +1317,7 @@ impl MainWindow {
         }
     }
 
-    fn add_page(
+    pub(crate) fn add_page(
         &self,
         widget: &impl IsA<Widget>,
         window_title: &str,

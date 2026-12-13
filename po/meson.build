@@ -1,5 +1,5 @@
 i18n.gettext(
-  'resources',
+  gettext_package,
   args: [
     '--keyword=i18n',
     '--keyword=i18n_f',

@@ -1,0 +1,23 @@
+# HX-Top agent notes
+
+Fork of nokyan/resources (GPL-3.0-or-later). Rust, GTK 4, libadwaita, built with meson.
+
+## Architecture
+- `src/hx/`: GTK-free core (procfs sampling, origin attribution, rules, problems, kill, JSON views). Keep GTK out of it.
+- `src/bin/hx-top.rs`: `hx::cli::try_run` handles `--json ...` before any GTK init; the GUI starts only otherwise.
+- `src/ui/hx_driver.rs`: drives Overview/Problems/Origins; gathers on a `gio::spawn_blocking` thread only while one of them is shown.
+- Upstream data comes from the refresh thread in `window.rs` (`gather_refresh_data`); process data only while Apps or Processes is shown, and only the shown list is updated.
+
+## Refresh throttling
+- Unfocused: 3x slower; suspended/minimized: 10x (`background_factor`).
+- Process list re-sorts by changed values at most every 4 s; entries set a property only when its value changed.
+- Origins/Problems rebuild rows at most every 15 s, otherwise update text in place.
+
+## Perf red lines
+No resident daemon; no subprocess polling; main-thread tick target < 4 ms; RSS/CPU are measured, not guessed.
+
+## Testing headless
+Never open windows on the real desktop. Use a private nested KWin:
+`kwin_wayland --virtual --no-lockscreen --width 1920 --height 1080 --socket hxtop-wl` inside `dbus-run-session`, then run hx-top with `WAYLAND_DISPLAY=hxtop-wl`.
+Screenshots: `spectacle -b -n -f -o out.png` inside that session. Frame pacing: `HX_TOP_FRAME_STATS=1`.
+Unit tests: `cargo test` (after `meson setup`, which generates `src/config.rs`).

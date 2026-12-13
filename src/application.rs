@@ -83,7 +83,7 @@ impl Application {
         glib::Object::builder::<Self>()
             .property("application-id", Some(APP_ID))
             .property("flags", gio::ApplicationFlags::empty())
-            .property("resource-base-path", Some("/net/nokyan/Resources/"))
+            .property("resource-base-path", Some("/com/hengxin666/HXTop/"))
             .build()
     }
 
@@ -232,7 +232,7 @@ impl Application {
 
     fn setup_css(&self) {
         let provider = gtk::CssProvider::new();
-        provider.load_from_resource("/net/nokyan/Resources/style.css");
+        provider.load_from_resource("/com/hengxin666/HXTop/style.css");
         if let Some(display) = gdk::Display::default() {
             gtk::style_context_add_provider_for_display(
                 &display,
@@ -269,27 +269,32 @@ impl Application {
 
     fn show_about_dialog(&self) {
         let about = adw::AboutDialog::builder()
-            .application_name(i18n("Resources"))
+            .application_name("HX-Top")
             .application_icon(config::APP_ID)
-            .issue_url("https://github.com/nokyan/resources/issues")
-            .developer_name("nokyan")
-            .developers(vec!["nokyan <hello@nokyan.net>"])
+            .issue_url("https://github.com/HengXin666/HX-Top/issues")
+            .developer_name("HengXin666")
+            .developers(vec!["HengXin666", "nokyan <hello@nokyan.net> (Resources)"])
             .artists(["Avhiren"])
             .license_type(gtk::License::Gpl30)
             .version(config::VERSION)
-            .website("https://apps.gnome.org/app/net.nokyan.Resources/")
+            .website("https://github.com/HengXin666/HX-Top")
+            .comments("基于 nokyan/resources (GPL-3.0-or-later) 的分支")
             .build();
 
         // Translator credits. Replace "translator-credits" with your name/username, and optionally an email or URL.
         // One name per line, please do not remove previous names.
         about.set_translator_credits(&i18n("translator-credits"));
+        about.add_credit_section(
+            Some("上游项目"),
+            &["Resources https://github.com/nokyan/resources"],
+        );
 
         about.present(Some(&self.main_window()));
     }
 
     pub fn run(&self) {
         trace!("Starting the application");
-        info!("Resources ({APP_ID})");
+        info!("HX-Top ({APP_ID})");
         info!("Version: {VERSION} ({PROFILE})");
         info!("Datadir: `{PKGDATADIR}`");
 
@@ -306,9 +311,7 @@ impl Application {
         }
 
         if PROFILE == "Devel" {
-            info!(
-                "You are running a development version of Resources, things may be slow or break!"
-            );
+            info!("You are running a development version of HX-Top, things may be slow or break!");
         }
 
         ApplicationExtManual::run_with_args::<&str>(self, &[]);

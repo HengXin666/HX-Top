@@ -212,7 +212,7 @@ struct Fdinfo {
     pub content: HashMap<String, String>,
 }
 
-/// Data that could be transferred using `resources-processes`, separated from
+/// Data that could be transferred using `hx-top-processes`, separated from
 /// `Process` mainly due to `Icon` not being able to derive `Serialize` and
 /// `Deserialize`.
 #[derive(Debug, Default, Clone, Hash, PartialEq, Eq, Serialize, Deserialize)]
