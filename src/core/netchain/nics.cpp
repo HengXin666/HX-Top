@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QNetworkInterface>
 
 #include <algorithm>
 
@@ -14,11 +15,18 @@ quint64 readNum(const QString &path) {
     return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed().toULongLong() : 0;
 }
 
+QByteArray readText(const QString &path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed() : QByteArray();
+}
+
 QString kindOf(const QDir &dev, const QString &name) {
     if (name == QLatin1String("lo"))
         return QStringLiteral("loopback");
     if (QFile::exists(dev.filePath(QStringLiteral("tun_flags"))))
         return QStringLiteral("tun");
+    if (readText(dev.filePath(QStringLiteral("uevent"))).contains("DEVTYPE=wireguard"))
+        return QStringLiteral("wireguard");
     if (QFile::exists(dev.filePath(QStringLiteral("wireless"))) ||
         QFile::exists(dev.filePath(QStringLiteral("phy80211"))))
         return QStringLiteral("wifi");
@@ -36,6 +44,11 @@ QList<Nic> NicSampler::sample() {
     QList<Nic> out;
     const QDir net(QStringLiteral("/sys/class/net"));
     QHash<QString, QPair<quint64, quint64>> cur;
+    QHash<QString, QStringList> addrs;
+    for (const QNetworkInterface &i : QNetworkInterface::allInterfaces())
+        for (const QNetworkAddressEntry &e : i.addressEntries())
+            if (e.ip().protocol() == QAbstractSocket::IPv4Protocol)
+                addrs[i.name()] << QStringLiteral("%1/%2").arg(e.ip().toString()).arg(e.prefixLength());
     for (const QString &name : net.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::System)) {
         const QDir dev(net.filePath(name));
         Nic n;
@@ -44,6 +57,15 @@ QList<Nic> NicSampler::sample() {
         QFile flags(dev.filePath(QStringLiteral("flags")));
         if (flags.open(QIODevice::ReadOnly))
             n.up = flags.readAll().trimmed().toUInt(nullptr, 16) & 0x1;
+        n.ifindex = int(readNum(dev.filePath(QStringLiteral("ifindex"))));
+        n.carrier = readText(dev.filePath(QStringLiteral("carrier"))) == "1";
+        n.operstate = QString::fromLatin1(readText(dev.filePath(QStringLiteral("operstate"))));
+        n.master = QFileInfo(dev.filePath(QStringLiteral("master"))).symLinkTarget().section(u'/', -1);
+        if (n.kind == QLatin1String("bridge"))
+            n.ports = int(QDir(dev.filePath(QStringLiteral("brif")))
+                              .entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System)
+                              .size());
+        n.addrs = addrs.value(name);
         n.rxBytes = readNum(dev.filePath(QStringLiteral("statistics/rx_bytes")));
         n.txBytes = readNum(dev.filePath(QStringLiteral("statistics/tx_bytes")));
         cur.insert(name, {n.rxBytes, n.txBytes});

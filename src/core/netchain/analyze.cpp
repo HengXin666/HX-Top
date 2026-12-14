@@ -107,7 +107,8 @@ struct Resolved {
 Resolved resolve(const Ctx &c, const Socket &so) {
     Resolved r;
     const int pid = so.pid;
-    r.hops.push_back({QStringLiteral("process"), c.procName(pid), pid ? QStringLiteral("pid %1").arg(pid) : QString()});
+    r.hops.push_back(
+        {QStringLiteral("process"), c.procName(pid), pid ? QStringLiteral("pid %1").arg(pid) : QString(), pid});
     const QString remote = QStringLiteral("%1:%2").arg(so.remoteIp).arg(so.remotePort);
 
     if (isLoopback(so.remoteIp)) {
@@ -117,19 +118,19 @@ Resolved resolve(const Ctx &c, const Socket &so) {
         if (!x) {
             const int lp = c.listenerPid.value(so.remotePort);
             r.hops.push_back({QStringLiteral("local"),
-                              lp ? QStringLiteral("%1 :%2").arg(c.procName(lp)).arg(so.remotePort) : remote,
-                              QString()});
+                              lp ? QStringLiteral("%1 :%2").arg(c.procName(lp)).arg(so.remotePort) : remote, QString(),
+                              lp});
             r.target = r.hops.last().label;
             r.via = QStringLiteral("本机");
             return r;
         }
         r.hops.push_back(
-            {QStringLiteral("proxy"), x->name, QStringLiteral("pid %1 :%2").arg(x->pid).arg(so.remotePort)});
+            {QStringLiteral("proxy"), x->name, QStringLiteral("pid %1 :%2").arg(x->pid).arg(so.remotePort), x->pid});
         const MihomoConn *k = c.bySrcPort.value(x->pid).value(so.localPort);
         const bool xCaptured = x != c.owner && c.tunCaptures && !c.exempt(x->pid);
         if (xCaptured) {
             r.hops.push_back({QStringLiteral("tun"), QStringLiteral("TUN %1").arg(c.tun->name),
-                              c.owner ? c.owner->name : QString()});
+                              c.owner ? c.owner->name : QString(), c.owner ? c.owner->pid : 0});
             const QString oc = c.capturedChain.value(x->pid);
             if (!oc.isEmpty())
                 r.hops.push_back({oc == QLatin1String("DIRECT") ? QStringLiteral("direct") : QStringLiteral("node"), oc,
@@ -160,8 +161,8 @@ Resolved resolve(const Ctx &c, const Socket &so) {
     const bool captured =
         c.tun && (isTunPool(so.remoteIp) || (c.tunCaptures && !c.exempt(pid) && !isPrivate(so.remoteIp)));
     if (captured) {
-        r.hops.push_back(
-            {QStringLiteral("tun"), QStringLiteral("TUN %1").arg(c.tun->name), c.owner ? c.owner->name : QString()});
+        r.hops.push_back({QStringLiteral("tun"), QStringLiteral("TUN %1").arg(c.tun->name),
+                          c.owner ? c.owner->name : QString(), c.owner ? c.owner->pid : 0});
         const quint32 key = (quint32(so.localPort) << 16) | so.remotePort;
         if (const MihomoConn *k = c.ownerByTun.value(key)) {
             addNodes(r.hops, k->chains, c.owner->name);
@@ -328,6 +329,8 @@ Report analyze(const Snapshot &s, const Thresholds &t) {
         }
         ch.conns++;
         ch.bytes += r.bytes;
+        if (s.intervalS > 0)
+            ch.rateBps += double(so.deltaBytes) / s.intervalS;
 
         HostRow &h = hosts[r.target];
         h.host = r.target;

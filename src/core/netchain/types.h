@@ -114,6 +114,21 @@ struct Nic {
     quint64 txBytes = 0;
     double rxBps = -1;
     double txBps = -1;
+    int ifindex = 0;
+    bool carrier = false; // link detected (cable, associated, peer present)
+    QString operstate;    // up | down | dormant | unknown ...
+    QString master;       // bridge this interface is a port of
+    int ports = 0;        // for a bridge: interfaces attached to it
+    QStringList addrs;    // IPv4 "a.b.c.d/len"
+};
+
+// A default route (ip route show default, every table).
+struct DefaultRoute {
+    int family = 4;
+    quint32 table = 254;
+    int ifindex = 0;
+    QString gateway;
+    quint32 metric = 0;
 };
 
 struct SnmpDelta {
@@ -139,6 +154,7 @@ struct Hop {
     QString kind; // process | proxy | tun | node | target | direct | local
     QString label;
     QString detail;
+    int pid = 0; // the process behind a process, proxy, tun (its owner) or local hop
 };
 
 struct Chain {
@@ -146,6 +162,7 @@ struct Chain {
     int conns = 0;
     quint64 bytes = 0;
     QString rule;
+    double rateBps = 0; // kernel bytes of this chain's sockets over the interval
 };
 
 struct ProcGroup {

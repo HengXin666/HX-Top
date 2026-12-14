@@ -192,11 +192,11 @@ bool dumpRouteRules(QList<RouteRule> &out, QString *error) {
     return true;
 }
 
-QList<quint32> defaultRouteTablesVia(int ifindex) {
-    QList<quint32> tables;
+QList<DefaultRoute> dumpDefaultRoutes() {
+    QList<DefaultRoute> out;
     NlSocket nl(NETLINK_ROUTE);
-    if (nl.fd() < 0 || ifindex <= 0)
-        return tables;
+    if (nl.fd() < 0)
+        return out;
     for (int family : {AF_INET, AF_INET6}) {
         struct {
             nlmsghdr nlh;
@@ -214,20 +214,39 @@ QList<quint32> defaultRouteTablesVia(int ifindex) {
                 auto *rt = static_cast<const rtmsg *>(NLMSG_DATA(h));
                 if (rt->rtm_dst_len != 0)
                     return;
-                quint32 table = rt->rtm_table;
-                int oif = 0;
+                DefaultRoute d;
+                d.family = family == AF_INET ? 4 : 6;
+                d.table = rt->rtm_table;
                 int alen = static_cast<int>(RTM_PAYLOAD(h));
                 for (auto *a = RTM_RTA(rt); RTA_OK(a, alen); a = RTA_NEXT(a, alen)) {
-                    if (a->rta_type == RTA_TABLE)
-                        table = *static_cast<const quint32 *>(RTA_DATA(a));
-                    if (a->rta_type == RTA_OIF)
-                        oif = *static_cast<const int *>(RTA_DATA(a));
+                    const void *v = RTA_DATA(a);
+                    switch (a->rta_type) {
+                    case RTA_TABLE: d.table = *static_cast<const quint32 *>(v); break;
+                    case RTA_OIF: d.ifindex = *static_cast<const int *>(v); break;
+                    case RTA_PRIORITY: d.metric = *static_cast<const quint32 *>(v); break;
+                    case RTA_GATEWAY: {
+                        char buf[INET6_ADDRSTRLEN] = {};
+                        if (inet_ntop(family, v, buf, sizeof buf))
+                            d.gateway = QString::fromLatin1(buf);
+                        break;
+                    }
+                    default: break;
+                    }
                 }
-                if (oif == ifindex && !tables.contains(table))
-                    tables.push_back(table);
+                out.push_back(d);
             },
             nullptr);
     }
+    return out;
+}
+
+QList<quint32> defaultRouteTablesVia(int ifindex) {
+    QList<quint32> tables;
+    if (ifindex <= 0)
+        return tables;
+    for (const DefaultRoute &d : dumpDefaultRoutes())
+        if (d.ifindex == ifindex && !tables.contains(d.table))
+            tables.push_back(d.table);
     return tables;
 }
 

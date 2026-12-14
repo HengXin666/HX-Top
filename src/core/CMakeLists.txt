@@ -50,6 +50,7 @@ add_library(hxcore STATIC
     netchain/procmap.cpp netchain/procmap.h
     netchain/warnings.cpp
     netchain/sampler.cpp netchain/sampler.h
+    netchain/topology.cpp netchain/topology.h netchain/topology_layout.cpp netchain/topology_json.cpp
     netchain/types.h
 )
 target_include_directories(hxcore PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR})
