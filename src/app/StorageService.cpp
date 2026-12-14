@@ -3,6 +3,7 @@
 #include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QUrl>
+#include <algorithm>
 #include <chrono>
 #include <thread>
 
@@ -427,18 +428,24 @@ void StorageService::dismissResult() {
     emit cleanChanged();
 }
 
-// HX_TOP_STORAGE_DEMO (headless screenshots, fixture HOME only): groups picks everything and opens the largest
-// category; clean also starts moving it to the trash
+// HX_TOP_STORAGE_DEMO (headless screenshots, fixture HOME only): folded picks everything; groups also opens one
+// category; clean then starts moving it all to the trash; confirm opens the confirm step
 void StorageService::demoStep() {
     auto demo = qEnvironmentVariable("HX_TOP_STORAGE_DEMO");
-    if (demo != "groups" && demo != "clean" && demo != "confirm")
+    if (demo != "folded" && demo != "groups" && demo != "clean" && demo != "confirm")
         return;
     selectAll(true);
-    for (const auto &g : groups_)
-        if (g.rules.size() > 1 || g.count > 1) {
-            toggleExpanded(q(categoryKey(g.category)));
-            break;
-        }
+    // open the category that shows the most: one whose rule has several places
+    if (demo != "folded") {
+        const CategoryGroup *open = groups_.empty() ? nullptr : &groups_[0];
+        for (const auto &g : groups_)
+            if (std::any_of(g.rules.begin(), g.rules.end(), [](const RuleGroup &r) { return r.items.size() > 1; })) {
+                open = &g;
+                break;
+            }
+        if (open)
+            toggleExpanded(q(categoryKey(open->category)));
+    }
     if (demo == "clean")
         QTimer::singleShot(1500, this, [this] { clean(false); });
 }

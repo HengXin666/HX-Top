@@ -8,6 +8,8 @@ ColumnLayout {
     id: sec
     spacing: 16
     signal confirmClean()
+    // headless screenshots scroll the page down to 可清理
+    signal scrollTo(real y)
 
     SectionHead { title: "磁盘"; note: "每个真实文件系统的用量"; Layout.fillWidth: true }
     Card {
@@ -96,6 +98,7 @@ ColumnLayout {
     }
 
     RowLayout {
+        id: cleanHead
         Layout.fillWidth: true
         spacing: 12
         SectionHead {
@@ -197,6 +200,8 @@ ColumnLayout {
                                 HxCheck { visible: !rule.modelData.infoOnly; check: rule.modelData.check; onToggled: on => Storage.setRule(cat.modelData.key, rule.modelData.id, on) }
                                 Text { text: rule.modelData.title; color: Theme.text; font.pixelSize: 13; font.bold: true }
                                 Text { text: rule.modelData.count + " 处"; color: Theme.textFaint; font.pixelSize: 12 }
+                                Chip { visible: rule.modelData.items.length > 0; text: rule.modelData.items.length ? rule.modelData.items[0].riskLabel : ""; tint: rule.modelData.items.length && rule.modelData.items[0].risk === "low" ? Theme.good : rule.modelData.items.length && rule.modelData.items[0].risk === "mid" ? Theme.warn : Theme.danger }
+                                Chip { visible: rule.modelData.items.length > 0; text: rule.modelData.items.length ? rule.modelData.items[0].back : ""; tint: Theme.sky }
                                 Text { text: rule.modelData.what; color: Theme.textFaint; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
                                 Text { text: Theme.bytes(rule.modelData.bytes); color: Theme.textDim; font.pixelSize: 13; font.bold: true; font.family: Theme.monoFamily; Layout.preferredWidth: 90; horizontalAlignment: Text.AlignRight }
                             }
@@ -206,7 +211,8 @@ ColumnLayout {
                             delegate: Item {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                implicitHeight: 46
+                                // under a rule line the chips are on that line; each place is one short row
+                                implicitHeight: rule.many ? 32 : 46
                                 RowLayout {
                                     anchors { fill: parent; leftMargin: rule.many ? 50 : 22 }
                                     spacing: 10
@@ -215,11 +221,12 @@ ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: 1
                                         RowLayout {
-                                            Text { visible: !rule.many; text: modelData.title; color: Theme.text; font.pixelSize: 13; font.bold: true }
+                                            visible: !rule.many
+                                            Text { text: modelData.title; color: Theme.text; font.pixelSize: 13; font.bold: true }
                                             Chip { text: modelData.riskLabel; tint: modelData.risk === "low" ? Theme.good : modelData.risk === "mid" ? Theme.warn : Theme.danger }
                                             Chip { text: modelData.back; tint: Theme.sky }
                                         }
-                                        Text { text: modelData.path + (modelData.note ? " · " + modelData.note : ""); color: Theme.textFaint; font.pixelSize: 11; font.family: Theme.monoFamily; elide: Text.ElideMiddle; Layout.fillWidth: true }
+                                        Text { text: modelData.path + (modelData.note ? " · " + modelData.note : ""); color: rule.many ? Theme.textDim : Theme.textFaint; font.pixelSize: rule.many ? 12 : 11; font.family: Theme.monoFamily; elide: Text.ElideMiddle; Layout.fillWidth: true }
                                     }
                                     Text { text: Theme.bytes(modelData.bytes); color: Theme.text; font.pixelSize: 13; font.family: Theme.monoFamily; Layout.preferredWidth: 90; horizontalAlignment: Text.AlignRight }
                                 }
@@ -239,7 +246,16 @@ ColumnLayout {
     // HX_TOP_STORAGE_DEMO=confirm opens the confirm step once everything is picked (headless screenshots)
     Connections {
         target: Storage
-        function onChanged() { if (AppInfo.demo("storage") === "confirm" && !cleanDialog.opened && !sec.demoAsked && Storage.selectedCount > 0) { sec.demoAsked = true; cleanDialog.open() } }
+        function onChanged() {
+            const demo = AppInfo.demo("storage")
+            if (["folded", "groups", "clean", "confirm"].indexOf(demo) < 0 || sec.demoAsked || Storage.selectedCount === 0)
+                return
+            sec.demoAsked = true
+            demoScroll.start()
+            if (demo === "confirm")
+                cleanDialog.open()
+        }
     }
     property bool demoAsked: false
+    Timer { id: demoScroll; interval: 600; onTriggered: sec.scrollTo(cleanHead.y - 8) }
 }

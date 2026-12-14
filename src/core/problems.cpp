@@ -136,7 +136,8 @@ std::vector<Problem> detect(const Snapshot &snap, const std::map<int, Attributio
             pr.pids = {pid};
             pr.why = {"占着 " + bytes(p.memBytes()) + " (内存 " + bytes(p.info.rssBytes) + " + 交换 " +
                           bytes(p.info.swapBytes) + "), 超过 " + bytes(t.idleMinBytes) + " 就算占得多",
-                      (p.cpuWindow ? "最近 " + format::duration(p.cpuWindow->secs) : std::string("这一秒")) +
+                      (p.cpuWindow && p.cpuWindow->secs >= 1.0 ? "最近 " + format::duration(p.cpuWindow->secs)
+                                                               : std::string("这一秒")) +
                           "只用了 " + format::cores(*recent * 100.0) + ", 不到 " + format::cores(t.idleMaxCpu * 100.0) +
                           " 就算闲着",
                       "已经运行 " + format::duration(p.ageSecs) + ", 超过 " + format::duration(t.idleMinAgeSecs) +

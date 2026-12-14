@@ -58,7 +58,17 @@ ApplicationWindow {
     }
     Timer { id: demoKill; interval: 3000; onTriggered: killDialog.ask(Hx.summary.endablePids || [], "") }
     // HX_TOP_DIALOG_DEMO=problem opens the first problem's detail (headless screenshots)
-    Timer { id: demoProblem; interval: 4000; onTriggered: if (Hx.problemRows.count) problemDialog.show(Hx.problemRows.get(0).key); else restart() }
+    Timer {
+        id: demoProblem
+        interval: 4000
+        onTriggered: {
+            if (!Hx.problemRows.count) return restart()
+            let pick = Hx.problemRows.get(0)
+            for (let i = 0; i < Hx.problemRows.count; ++i)
+                if (Hx.problemRows.get(i).endable) { pick = Hx.problemRows.get(i); break }
+            problemDialog.show(pick.key)
+        }
+    }
 
     Rectangle {
         id: frame

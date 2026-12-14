@@ -21,6 +21,10 @@ HX-Top is a standalone GPL-3.0-or-later task manager by HengXin666: processes gr
 ## Blacklist (red line)
 No emoji, glow or gradients; no stock-looking QtQuick Controls (only `Basic` style, restyled by our own components). HX-Top is a standalone project: no fork or upstream wording anywhere.
 
+## Overview and problems
+- Everything on 总览 leads somewhere: a problem row opens `ProblemDialog` (`Dialogs.problem(key)`, data from `Hx.problemDetail`), stat tiles open their device page, the chart 处理器, top users 来源.
+- `Problem.why` holds one line per check with the measured value and the threshold (CPU in cores, sizes in bytes, never a bare percent); `Problem.pids` lists every process behind it. Neither is in the CLI JSON.
+
 ## Processes page
 - Built from the same analysis as the overview and origins, so group totals match. Rows come from `RowModel` (keyed, updated in place, so scrolling stays put); groups keep their order for 15 s.
 - The header search routes to this page; it matches name, command line, pid and listening port.
@@ -28,6 +32,8 @@ No emoji, glow or gradients; no stock-looking QtQuick Controls (only `Basic` sty
 ## Storage
 - `src/core/storage/`: scan, tree queries, the cleanup rule table and removal (trash by default, safety re-checked right before each item, a log of every removal). Tests build their own temp trees, never touch real user files.
 - The page scans only when asked; leaving it cancels a scan and frees the result.
+- Cleanup review (#35): `storage/selection.{h,cpp}` groups suggestions by category then rule (totals, largest first) and holds the picked ids (`Selection`, info-only never picked, none/some/all per group). The page shows categories folded with a group check box, a rule line when a rule has several places, and 全选 / 全不选.
+- Cleaning runs on its own thread: `clean(items, mode, env, CleanControl)` reports a `CleanProgress` before each item and at the end and stops between items when `cancel` is set (`Report.cancelled` / `skipped`, written to JSON only when cancelled, so `hx-top storage clean` output is unchanged). `StorageService` throttles progress to ~12 updates a second.
 
 ## Mascot
 - The HXLoLi blog's 看板娘 (brown-haired chibi girl in a lab coat), no invented name in the UI. Heads are `data/mascot/head-<mood>.png`, written by `tools/mascot-art.py`; the app icon PNGs in `data/icons/hicolor/` come from the same art.
@@ -36,7 +42,7 @@ No emoji, glow or gradients; no stock-looking QtQuick Controls (only `Basic` sty
 
 ## Demo switches for headless screenshots (never answered)
 `HX_TOP_PAGE=<page id>` opens the C++/QML app on that page (e.g. `network`).
-`HX_TOP_STORAGE_DEMO=scan|confirm`, `HX_TOP_UPDATE_DEMO=available|downloading|done` (a made-up release), `HX_TOP_DIALOG_DEMO=kill|about`.
+`HX_TOP_STORAGE_DEMO=scan|folded|groups|confirm|clean` (scan opens 磁盘与清理 and scans; folded picks everything; groups also opens one category; confirm opens the confirm step; clean moves everything to the trash, so only ever with a fixture `HOME` and `XDG_DATA_HOME`), `HX_TOP_CLEAN_PACE_MS=<ms>` slows each cleaned item so the progress bar can be captured, `HX_TOP_UPDATE_DEMO=available|downloading|done` (a made-up release), `HX_TOP_DIALOG_DEMO=kill|about|problem` (problem opens the first endable problem's detail sheet).
 
 ## Perf red lines
 No resident daemon; no subprocess polling; main-thread tick target < 4 ms; RSS/CPU are measured, not guessed. Background: 3x slower unfocused, 10x when hidden; hidden windows skip page updates. Charts redraw only while mapped; lists rebuild only when their keys change or every 5 to 15 s.

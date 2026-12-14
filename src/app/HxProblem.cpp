@@ -79,7 +79,10 @@ QVariantMap Hx::problemDetail(const QString &key) const {
         }
         bool crash = p.kind == hx::problems::Kind::Crashes;
         QVariantList facts;
-        auto fact = [&](const QString &k, const QString &v) { facts.push_back(QVariantMap{{"k", k}, {"v", v}}); };
+        auto fact = [&](const QString &k, const QString &v) {
+            if (!v.isEmpty() && v != "-")
+                facts.push_back(QVariantMap{{"k", k}, {"v", v}});
+        };
         if (crash) {
             fact("程序", q(p.workspace));
             fact("次数", QString("%1 次 / 24 小时").arg(p.count));
