@@ -9,6 +9,8 @@ Item {
     property var entry
     property bool shown
     property int index: 0
+    // false when another page embeds this one under its own header (网络 → 网卡)
+    property bool showHeader: true
     property var spec: ({})
     function refresh() { if (entry) spec = Hx.devicePage(entry.id, index) }
     onEntryChanged: refresh()
@@ -25,7 +27,7 @@ Item {
             id: col
             width: parent.width
             spacing: 16
-            PageHeader { entry: page.entry; subtitle: page.spec.subtitle || "" }
+            PageHeader { visible: page.showHeader; entry: page.entry; subtitle: page.spec.subtitle || "" }
             Segmented {
                 visible: (page.spec.tabs || []).length > 1
                 options: (page.spec.tabs || []).map((t, i) => ({ key: String(i), label: t }))

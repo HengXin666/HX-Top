@@ -15,6 +15,7 @@ HX-Top is a standalone GPL-3.0-or-later task manager by HengXin666: processes gr
 - Colours: never hard-code; use `Theme` (pink primary, violet, sky, polka blue, brown, cream; `Theme.series` gives one hue per device kind). Buttons are `HxButton` (`primary` filled pink with dark text, `secondary` outlined, `danger`). No emoji, glow or gradients.
 - Mascot heads: `data/mascot/head-<mood>.png` served as `qrc:/assets/head-<mood>.png` (calm, busy, happy, alert, concerned, sleepy). The sidebar avatar is always calm.
 - Storage (#26): `src/core/storage_health/` reads SMART through UDisks2 on the system bus (NVMe.Controller SmartUpdate/SmartGetAttributes, Drive.Ata SmartGetAttributes), no root, only when the page opens or a button asks; `pkexec smartctl -j -a` only behind its button. Parsing and the verdict (`assess`) are pure and tested; the serial is always masked. `src/core/disk_map/` is the parallel one-filesystem scan (files under 256 KiB folded into their directory) and the sunburst/treemap layouts; `src/app/StorageHealthService` and `src/app/DiskMapModel` expose them to `qml/pages/StoragePage.qml` (健康 / 空间地图 / 磁盘与清理); `storage health` and `storage map` are subcommands of the one `storage` CLI command. Leaving the page cancels a scan. Headless switches: `--page <id>` opens a page, `--storage-map` opens 空间地图 and scans.
+- Network chains (`src/core/netchain/`, #25): `netlink` dumps every TCP/UDP socket with tcp_info through sock_diag and the ip rules/routes; `procmap` maps socket inodes to pids from /proc/*/fd, rescanning only pids that could own a missing inode (unreadable root sockets are retried every 15 refreshes); `mihomo` finds mihomo/clash cores, their controller (`-ext-ctl-unix`, config `external-controller`) and reads `/configs`, `/connections`, `/rules` read-only; `sampler` is one refresh with rates; `analyze` is pure (snapshot -> chains, hosts, plain-Chinese warnings) and is what the fixtures in `tests/fixtures/netchain/` test. CLI `hx-top --json net chains [--pid N]`; the 网络 page (`NetworkPage.qml` + `NetChainService`) shows the same JSON, 链路 and 网卡 tabs, every 2 s only while shown. `--snapshot-out F` records a fixture, `--snapshot-in F` replays one.
 - Build: `cmake -S . -B /tmp/hxtop-build -G Ninja && cmake --build /tmp/hxtop-build && ctest --test-dir /tmp/hxtop-build`. Tests are Qt Test files in `tests/` registered with `hx_test(<name>)`. Format with `clang-format -i` (repo `.clang-format`).
 
 ## Blacklist (red line)
@@ -34,6 +35,7 @@ No emoji, glow or gradients; no stock-looking QtQuick Controls (only `Basic` sty
 - Values: show concrete units (cores, GB used / free, W, MHz, Wh, time left); a percent only as a secondary hint (`hx::format::cores`, `hours_min`).
 
 ## Demo switches for headless screenshots (never answered)
+`HX_TOP_PAGE=<page id>` opens the C++/QML app on that page (e.g. `network`).
 `HX_TOP_STORAGE_DEMO=scan|confirm`, `HX_TOP_UPDATE_DEMO=available|downloading|done` (a made-up release), `HX_TOP_DIALOG_DEMO=kill|about`.
 
 ## Perf red lines
