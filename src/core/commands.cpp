@@ -45,7 +45,9 @@ constexpr Command kCommands[] = {
      "  storage suggest [<path>]       what could be cleaned, with risk and whether it comes back by itself\n"
      "  storage clean <id...> [--yes] [--permanent]\n"
      "                                 remove suggestions by id; without --yes only lists them;\n"
-     "                                 moves to the trash unless --permanent (safe caches only)",
+     "                                 moves to the trash unless --permanent (safe caches only)\n"
+     "  storage health [--no-refresh]  drive health from SMART (UDisks2, no root)\n"
+     "  storage map [PATH] [--top N]   biggest entries under PATH (default /home), one filesystem",
      runStorage},
     {"update",
      "  update [--check]               check GitHub for a newer AppImage (--check) or install it in place", runUpdate},

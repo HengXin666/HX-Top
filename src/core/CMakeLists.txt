@@ -37,6 +37,10 @@ add_library(hxcore STATIC
     storage/scan.cpp storage/scan.h
     storage/suggest.cpp storage/suggest.h
     storage/tree.cpp
+    storage_health/storage_health.cpp storage_health/storage_health.h
+    storage_health/udisks_source.cpp storage_health/smartctl_source.cpp
+    storage_health/cli.cpp storage_health/cli.h
+    disk_map/disk_map.h disk_map/scan.cpp disk_map/layout.cpp
 )
 target_include_directories(hxcore PUBLIC ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(hxcore PUBLIC Qt6::Core Qt6::DBus Qt6::Network ${CMAKE_DL_LIBS})
