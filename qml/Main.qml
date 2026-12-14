@@ -44,6 +44,7 @@ ApplicationWindow {
         function onConfirmEndRequested(pids, title) { killDialog.ask(pids, title) }
         function onToastRequested(text) { toast.show(text) }
         function onAboutRequested() { aboutDialog.open() }
+        function onProblemRequested(key) { problemDialog.show(key) }
     }
     Connections { target: Hx; function onToast(text) { toast.show(text) } }
     Connections { target: Storage; function onToast(text) { toast.show(text) } }
@@ -53,8 +54,11 @@ ApplicationWindow {
         const demo = AppInfo.demo("dialog")
         if (demo === "about") aboutDialog.open()
         if (demo === "kill") demoKill.start()
+        if (demo === "problem") demoProblem.start()
     }
     Timer { id: demoKill; interval: 3000; onTriggered: killDialog.ask(Hx.summary.endablePids || [], "") }
+    // HX_TOP_DIALOG_DEMO=problem opens the first problem's detail (headless screenshots)
+    Timer { id: demoProblem; interval: 4000; onTriggered: if (Hx.problemRows.count) problemDialog.show(Hx.problemRows.get(0).key); else restart() }
 
     Rectangle {
         id: frame
@@ -131,6 +135,7 @@ ApplicationWindow {
 
     KillDialog { id: killDialog }
     AboutDialog { id: aboutDialog }
+    ProblemDialog { id: problemDialog }
     UpdateDialog { id: updateDialog }
 
     // edge resizing of the frameless window

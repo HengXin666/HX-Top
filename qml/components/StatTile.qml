@@ -1,4 +1,4 @@
-// A label, a big value with its unit, and a quieter line under it
+// A label, a big value with its unit, and a quieter line under it; with `target` set it opens that page when tapped
 import QtQuick
 import QtQuick.Layouts
 import HXTop
@@ -10,7 +10,12 @@ Item {
     property string unit
     property string sub
     property string tone
+    property string target
     implicitHeight: col.implicitHeight + 24
+    Rectangle { anchors { fill: parent; margins: 4 } radius: Theme.radiusSm; color: Theme.surfaceHi; visible: t.target !== "" && hover.hovered }
+    Text { visible: t.target !== ""; text: "›"; color: hover.hovered ? Theme.pinkInk : Theme.textFaint; font.pixelSize: 16; font.bold: true; anchors { right: parent.right; top: parent.top; rightMargin: 12; topMargin: 10 } }
+    HoverHandler { id: hover; enabled: t.target !== ""; cursorShape: Qt.PointingHandCursor }
+    TapHandler { enabled: t.target !== ""; onTapped: Dialogs.go(t.target) }
     ColumnLayout {
         id: col
         anchors { fill: parent; margins: 14 }

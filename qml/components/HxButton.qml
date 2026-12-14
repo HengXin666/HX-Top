@@ -32,5 +32,6 @@ Rectangle {
         color: b.kind === "primary" ? Theme.textOnPink : b.kind === "danger" ? "#ffffff" : Theme.text
     }
     HoverHandler { id: hover; enabled: b.enabled; cursorShape: Qt.PointingHandCursor }
-    TapHandler { enabled: b.enabled; onTapped: b.clicked() }
+    // exclusive, so a tappable row under the button does not react too
+    TapHandler { enabled: b.enabled; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: b.clicked() }
 }

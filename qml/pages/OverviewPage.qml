@@ -1,4 +1,5 @@
-// 总览: the mascot with what needs doing, live numbers, the problem list and who uses the most memory
+// 总览: the mascot with what needs doing, live numbers, the problem list and who uses the most memory.
+// Everything leads somewhere: a problem opens its detail sheet, a number its device page, a top user 来源
 import QtQuick
 import QtQuick.Layouts
 import HXTop
@@ -92,6 +93,9 @@ Item {
                 Card {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 280
+                    // the chart opens 处理器
+                    TapHandler { onTapped: Dialogs.go("cpu") }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                     ColumnLayout {
                         anchors { fill: parent; margins: 16 }
                         spacing: 6
@@ -132,13 +136,13 @@ Item {
                         readonly property var gpu: (page.dev.gpus || []).length ? page.dev.gpus[page.dev.gpus.length - 1] : null
                         StatTile {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            label: "内存"; value: Theme.bytes(page.mem.used || 0).split(" ")[0]
+                            target: "memory"; label: "内存"; value: Theme.bytes(page.mem.used || 0).split(" ")[0]
                             unit: " " + Theme.bytes(page.mem.used || 0).split(" ")[1] + " / " + Theme.bytes(page.mem.total || 0)
                             sub: "可用 " + Theme.bytes(page.mem.avail || 0)
                         }
                         StatTile {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            label: "交换"; value: Theme.bytes(page.mem.swapUsed || 0).split(" ")[0]
+                            target: "memory"; label: "交换"; value: Theme.bytes(page.mem.swapUsed || 0).split(" ")[0]
                             unit: " " + Theme.bytes(page.mem.swapUsed || 0).split(" ")[1] + " / " + Theme.bytes(page.mem.swapTotal || 0)
                             sub: "剩 " + Theme.bytes(page.mem.swapFree || 0) + ((page.mem.swapOut || 0) > 20e6 ? ", 换出偏多" : "")
                             tone: (page.mem.swapOut || 0) > 20e6 ? "danger" : ""
@@ -146,28 +150,28 @@ Item {
                         StatTile {
                             Layout.fillWidth: true; Layout.fillHeight: true
                             readonly property var g: parent.gpu
-                            label: "显存"
+                            target: "gpu"; label: "显存"
                             value: g && g.vramUsed !== undefined ? Theme.bytes(g.vramUsed).split(" ")[0] : (g && g.asleep ? "休眠" : "—")
                             unit: g && g.vramUsed !== undefined ? " " + Theme.bytes(g.vramUsed).split(" ")[1] + " / " + Theme.bytes(g.vramTotal) : ""
                             sub: !g ? "没有找到显卡" : [g.power !== undefined ? g.power.toFixed(0) + " W" : "", g.temp !== undefined ? g.temp.toFixed(0) + "°C" : "", g.usage !== undefined ? "忙 " + Math.round(g.usage * 100) + "%" : ""].filter(x => x).join(" · ")
                         }
                         StatTile {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            label: "/home 剩"; value: Theme.bytes(page.home.avail || 0).split(" ")[0]
+                            target: "storage"; label: "/home 剩"; value: Theme.bytes(page.home.avail || 0).split(" ")[0]
                             unit: " " + (Theme.bytes(page.home.avail || 0).split(" ")[1] || "")
                             sub: "剩余 · 共 " + Theme.bytes(page.home.total || 0)
                             tone: (page.home.avail || 0) < 10 * 1073741824 ? "danger" : ""
                         }
                         StatTile {
                             Layout.fillWidth: true; Layout.fillHeight: true
-                            label: "处理器温度"; value: page.cpu.temp !== undefined ? page.cpu.temp.toFixed(0) : "—"; unit: "°C"
+                            target: "cpu"; label: "处理器温度"; value: page.cpu.temp !== undefined ? page.cpu.temp.toFixed(0) : "—"; unit: "°C"
                             sub: (page.cpu.count || 0) + " 线程 · 负载 " + (page.cpu.load1 || 0).toFixed(2)
                         }
                         StatTile {
                             Layout.fillWidth: true; Layout.fillHeight: true
                             readonly property real rx: Hx.series("rx").length ? Hx.series("rx")[Hx.series("rx").length - 1] : 0
                             readonly property real tx: Hx.series("tx").length ? Hx.series("tx")[Hx.series("tx").length - 1] : 0
-                            label: "网络"; value: Theme.rate(rx).split(" ")[0]; unit: " " + Theme.rate(rx).split(" ")[1]
+                            target: "network"; label: "网络"; value: Theme.rate(rx).split(" ")[0]; unit: " " + Theme.rate(rx).split(" ")[1]
                             sub: "下行 · 上行 " + Theme.rate(tx)
                         }
                     }
@@ -184,7 +188,7 @@ Item {
                     spacing: 8
                     RowLayout {
                         Layout.fillWidth: true
-                        SectionHead { title: "需要处理"; count: Hx.hasAnalysis ? String(page.sum.problemCount) : ""; note: "按占用排序"; Layout.fillWidth: true }
+                        SectionHead { title: "需要处理"; count: Hx.hasAnalysis ? String(page.sum.problemCount) : ""; note: "点一行看为什么"; Layout.fillWidth: true }
                         Text { text: "全部 →"; color: Theme.pinkInk; font.pixelSize: 12; font.bold: true; TapHandler { onTapped: Dialogs.go("problems") } HoverHandler { cursorShape: Qt.PointingHandCursor } }
                     }
                     Repeater {
@@ -198,13 +202,15 @@ Item {
                     Layout.preferredWidth: 1
                     Layout.alignment: Qt.AlignTop
                     spacing: 4
-                    SectionHead { title: "占用最多"; note: "按来源合计内存加交换"; Layout.fillWidth: true }
+                    SectionHead { title: "占用最多"; note: "按来源合计内存加交换 · 点开看来源"; Layout.fillWidth: true }
                     Repeater {
                         model: (page.sum.topGroups || []).slice(0, 6)
                         delegate: BarRow {
                             required property var modelData
                             required property int index
                             Layout.fillWidth: true
+                            TapHandler { onTapped: Dialogs.go("origins") }
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
                             showIcon: true
                             hints: [modelData.label]
                             name: modelData.label

@@ -103,6 +103,11 @@ Item {
                     Item { Layout.fillHeight: true }
                     HxButton {
                         Layout.fillWidth: true
+                        text: "看详情: 为什么, 谁启动的"
+                        onClicked: Dialogs.problem(page.selected.key)
+                    }
+                    HxButton {
+                        Layout.fillWidth: true
                         kind: page.selected && page.selected.safety === "safe" ? "primary" : "secondary"
                         visible: page.selected && page.selected.endPids.length > 0 && page.selected.safety !== "keep"
                         text: "结束 " + (page.selected ? page.selected.endPids.length : 0) + " 个进程"

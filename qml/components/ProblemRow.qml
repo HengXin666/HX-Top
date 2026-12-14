@@ -1,4 +1,5 @@
-// One problem: its kind, what it is and who started it, the memory it holds, and the button that ends it
+// One problem: its kind, what it is and who started it, the memory it holds, and the button that ends it.
+// Compact rows (the overview) open the detail sheet when tapped; full rows (问题清单) pick themselves
 import QtQuick
 import QtQuick.Layouts
 import HXTop
@@ -52,9 +53,9 @@ Item {
             implicitHeight: 30
             visible: !((r.problem.endPids || []).length > 0 && r.problem.safety !== "keep")
             text: "看看"
-            onClicked: r.compact ? Dialogs.go("problems") : r.picked()
+            onClicked: Dialogs.problem(r.problem.key)
         }
     }
-    HoverHandler { id: hover }
-    TapHandler { onTapped: r.picked() }
+    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+    TapHandler { onTapped: r.compact ? Dialogs.problem(r.problem.key) : r.picked() }
 }
