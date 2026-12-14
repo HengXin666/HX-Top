@@ -39,7 +39,9 @@ jobs:
           build-aux/appimage/build-appimage.sh dist
           ls -la dist
           app=$(ls dist/HX-Top-*-x86_64.AppImage)
-          APPIMAGE_EXTRACT_AND_RUN=1 "$app" --appimage-updateinformation
+          # Read the embedded update info from the ELF section; passing --appimage-updateinformation
+          # under APPIMAGE_EXTRACT_AND_RUN reaches the app itself, which then starts the GUI
+          grep -aq "gh-releases-zsync|HengXin666|HX-Top|" "$app"
           APPIMAGE_EXTRACT_AND_RUN=1 "$app" --json version
           APPIMAGE_EXTRACT_AND_RUN=1 "$app" --json snapshot --sample-ms 0 > /dev/null
           test -s "$app.zsync"
