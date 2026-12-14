@@ -39,19 +39,25 @@
   </branding>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v7/overview-dark.jpg</image>
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/v0.3/overview-dark.jpg</image>
       <caption>Overview in dark theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v7/storage-dark.jpg</image>
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/v0.3/storage-map-dark.jpg</image>
       <caption>Storage page in dark theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v7/processes-dark.jpg</image>
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/v0.3/processes-dark.jpg</image>
       <caption>Processes grouped by origin</caption>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.1" date="2026-12-14">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.1</url>
+      <description translate="no">
+        <p>Storage gets drive health from SMART (UDisks2, no root) and a space map; Network gets per-program proxy chains with proxy-over-proxy, storm and retransmission warnings. The AppImage now opens its window on Wayland.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-14">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.0</url>
       <description translate="no">
