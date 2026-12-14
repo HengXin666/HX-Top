@@ -70,5 +70,5 @@ Item {
 
     Component { id: healthC; HealthSection { health: healthSvc } }
     Component { id: mapC; SpaceMapSection { map: mapModel } }
-    Component { id: cleanC; CleanSection {} }
+    Component { id: cleanC; CleanSection { onScrollTo: y => sv.contentItem.contentY = Math.max(0, Math.min(y, sv.contentItem.contentHeight - sv.availableHeight)) } }
 }

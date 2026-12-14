@@ -32,6 +32,8 @@ inline constexpr Thresholds kThresholds{};
 enum class Kind { IdleHeavy, Duplicate, SustainedCpu, Crashes };
 std::string_view title(Kind k);
 std::string_view key(Kind k);
+// "SIGSEGV" for 11, else "信号 N"
+std::string signalName(long long sig);
 
 struct Problem {
     Kind kind;
@@ -50,6 +52,10 @@ struct Problem {
     std::optional<rules::Safety> safety;
     // Processes the action button ends; empty when there is nothing to end
     std::vector<int> endPids;
+    // Every process the problem is about, the one to look at first; empty for crash groups
+    std::vector<int> pids;
+    // Why it was flagged, one line per check: the measured value and the threshold it crossed (not in the CLI JSON)
+    std::vector<std::string> why;
     void write(json::Writer &w) const;
 };
 

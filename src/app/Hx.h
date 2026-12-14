@@ -79,6 +79,9 @@ public:
     Q_INVOKABLE void toggleGroup(const QString &key);
     Q_INVOKABLE void expandAll(const QString &key);
     Q_INVOKABLE QVariantMap process(int pid) const;
+    // one problem explained for the detail sheet: why it was flagged, its processes and who started them; empty
+    // once the problem is gone
+    Q_INVOKABLE QVariantMap problemDetail(const QString &key) const;
     // which of these pids "end" would signal and why the others are left alone
     Q_INVOKABLE QVariantMap endPlan(const QVariantList &pids) const;
     Q_INVOKABLE QVariantList groupPids(const QString &groupId) const;
@@ -111,6 +114,8 @@ private:
     void buildAppRows();
     void updateMood();
     QVariantMap row(const hx::procs::GroupModel &g) const;
+    // the key a problem row and its detail sheet share
+    static QString problemKey(const hx::problems::Problem &p, std::size_t i);
     double peakLast(const QString &key) const;
 
     friend QVariantMap devicePageFor(const Hx &hx, const QString &id, int index);

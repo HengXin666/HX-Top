@@ -4,6 +4,7 @@
 #include <sys/wait.h>
 #include <thread>
 
+#include "core/collector.h"
 #include "core/kill.h"
 #include "core/origin.h"
 #include "core/ports.h"
@@ -30,6 +31,55 @@ static std::string ruleId(const char *comm, std::vector<std::string> cmd) {
 class TstProcs : public QObject {
     Q_OBJECT
 private slots:
+    void problemsSayWhyWithMeasuredValues() {
+        Snapshot snap;
+        snap.ownUid = 1000;
+        snap.ownPid = 1;
+        Proc idle;
+        idle.info.pid = 42;
+        idle.info.ppid = 7;
+        idle.info.uid = 1000;
+        idle.info.comm = "mystery";
+        idle.info.cmdline = {"mystery"};
+        idle.info.rssBytes = 512ull << 20;
+        idle.ageSecs = 3600;
+        idle.cpuNow = 0.0;
+        Proc busy = idle;
+        busy.info.pid = 43;
+        busy.info.comm = "spinner";
+        busy.info.cmdline = {"spinner", "--forever"};
+        busy.info.rssBytes = 10ull << 20;
+        busy.cpuNow = 1.0;
+        busy.cpuWindow = CpuWindow{1.5, 300};
+        snap.procs[42] = idle;
+        snap.procs[43] = busy;
+        std::map<int, origin::Attribution> attrs{{42, {}}, {43, {}}};
+        auto found = problems::detect(snap, attrs, {{"/usr/bin/crashy", 3, 77, 11}});
+        QCOMPARE(found.size(), 3u);
+        const problems::Problem *idleP = nullptr, *busyP = nullptr, *crashP = nullptr;
+        for (const auto &p : found)
+            (p.kind == problems::Kind::IdleHeavy      ? idleP
+             : p.kind == problems::Kind::SustainedCpu ? busyP
+                                                      : crashP) = &p;
+        QVERIFY(idleP && busyP && crashP);
+        QCOMPARE(idleP->pids, std::vector<int>{42});
+        QCOMPARE(idleP->why.size(), 3u);
+        QVERIFY(idleP->why[1].find("核") != std::string::npos);
+        QCOMPARE(busyP->pids, std::vector<int>{43});
+        // CPU in cores, never a bare percent
+        QVERIFY(busyP->summary.find("1.5 核") != std::string::npos);
+        for (const auto *p : {idleP, busyP, crashP}) {
+            QVERIFY(!p->why.empty());
+            QVERIFY(p->summary.find('%') == std::string::npos);
+            for (const auto &w : p->why)
+                QVERIFY2(w.find('%') == std::string::npos, w.c_str());
+        }
+        QVERIFY(crashP->pids.empty());
+        QVERIFY(crashP->why[1].find("SIGSEGV") != std::string::npos);
+        QCOMPARE(problems::signalName(6), std::string("SIGABRT"));
+        QCOMPARE(problems::signalName(99), std::string("信号 99"));
+    }
+
     void statWithSpacesAndParensInComm() {
         auto f = procfs::parseStat("42 (a (b) c) S 7 42 42 0 -1 4194560 100 0 0 0 30 12 0 0 20 0 3 0 5000 0 0");
         QVERIFY(f);
@@ -43,8 +93,8 @@ private slots:
     void knownCommandsMapToSpecificRules() {
         QCOMPARE(ruleId("node", {"node", "/x/node_modules/.bin/vite", "--port", "5173"}), "vite");
         QCOMPARE(ruleId("node", {"node", "/x/node_modules/.bin/docusaurus", "start"}), "docusaurus");
-        QCOMPARE(ruleId("java", {"/usr/lib/jvm/java-21/bin/java", "org.gradle.launcher.daemon.bootstrap.GradleDaemon",
-                                 "8.7"}),
+        QCOMPARE(ruleId("java",
+                        {"/usr/lib/jvm/java-21/bin/java", "org.gradle.launcher.daemon.bootstrap.GradleDaemon", "8.7"}),
                  "gradle-daemon");
         QCOMPARE(ruleId("java", {"java", "org.jetbrains.kotlin.daemon.KotlinCompileDaemon"}), "kotlin-daemon");
         QCOMPARE(ruleId("headless_shell", {"/home/u/.cache/ms-playwright/chromium-1/headless_shell", "--headless"}),
@@ -102,9 +152,10 @@ private slots:
     }
 
     void onlyListeningRowsAreKept() {
-        auto t = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
-                 "   0: 0100007F:0C80 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 55501 1 0\n"
-                 "   1: 0100007F:D2A4 0100007F:0C80 01 00000000:00000000 00:00000000 00000000  1000        0 55502 1 0";
+        auto t =
+            "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+            "   0: 0100007F:0C80 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 55501 1 0\n"
+            "   1: 0100007F:D2A4 0100007F:0C80 01 00000000:00000000 00:00000000 00000000  1000        0 55502 1 0";
         auto rows = ports::parseTcpTable(t);
         QCOMPARE(rows.size(), 1u);
         QCOMPARE(rows[0].first, 55501u);
@@ -112,10 +163,12 @@ private slots:
     }
 
     void crashesGroupByExe() {
-        auto g = problems::parseCrashes(
-            "[{\"time\":1,\"pid\":5,\"uid\":1000,\"gid\":1000,\"sig\":6,\"corefile\":\"missing\",\"exe\":\"/a/np\",\"size\":null},"
-            "{\"time\":2,\"pid\":6,\"uid\":1000,\"gid\":1000,\"sig\":11,\"corefile\":\"present\",\"exe\":\"/a/np\",\"size\":10},"
-            "{\"time\":3,\"pid\":7,\"uid\":1000,\"gid\":1000,\"sig\":6,\"corefile\":\"missing\",\"exe\":\"/b/x\",\"size\":null}]");
+        auto g = problems::parseCrashes("[{\"time\":1,\"pid\":5,\"uid\":1000,\"gid\":1000,\"sig\":6,\"corefile\":"
+                                        "\"missing\",\"exe\":\"/a/np\",\"size\":null},"
+                                        "{\"time\":2,\"pid\":6,\"uid\":1000,\"gid\":1000,\"sig\":11,\"corefile\":"
+                                        "\"present\",\"exe\":\"/a/np\",\"size\":10},"
+                                        "{\"time\":3,\"pid\":7,\"uid\":1000,\"gid\":1000,\"sig\":6,\"corefile\":"
+                                        "\"missing\",\"exe\":\"/b/x\",\"size\":null}]");
         QCOMPARE(g.size(), 2u);
         QCOMPARE(g[0].exe, "/a/np");
         QCOMPARE(g[0].count, 2u);

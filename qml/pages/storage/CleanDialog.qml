@@ -1,4 +1,5 @@
-// 清理这 N 项?: what will be removed, trash by default, permanent delete only when every item allows it
+// 清理这 N 项?: a summary by category (count and size), trash by default, permanent delete only when every item
+// allows it; confirming starts the clean and the page shows its progress
 import QtQuick
 import QtQuick.Layouts
 import HXTop
@@ -6,30 +7,36 @@ import HXTop
 HxDialog {
     id: d
     property bool permanent: false
-    readonly property var items: opened ? Storage.selectedItems() : []
+    readonly property var groups: opened ? Storage.categories.filter(c => c.pickedCount > 0) : []
     kicker: "CLEAN · おそうじ"
     title: "清理这 " + Storage.selectedCount + " 项?"
     mood: "calm"
     onOpened: permanent = false
     Text {
         textFormat: Text.StyledText
-        text: d.items.length + " 处, 合计 <b>" + Theme.bytes(Storage.selectedBytes) + "</b>; " + (d.permanent ? "直接永久删除, 不进回收站" : "默认移到回收站, 可以找回")
+        text: Storage.selectedCount + " 处, 合计 <b>" + Theme.bytes(Storage.selectedBytes) + "</b>; " + (d.permanent ? "直接永久删除, 不进回收站" : "默认移到回收站, 可以找回")
         color: d.permanent ? Theme.danger : Theme.textDim
         font.pixelSize: 13
         wrapMode: Text.Wrap
         Layout.fillWidth: true
     }
     Repeater {
-        model: d.items.slice(0, 6)
+        model: d.groups
         delegate: RowLayout {
             required property var modelData
             Layout.fillWidth: true
-            Text { text: modelData.title; color: Theme.text; font.pixelSize: 12; font.bold: true }
-            Text { text: modelData.path; color: Theme.textFaint; font.pixelSize: 11; font.family: Theme.monoFamily; elide: Text.ElideMiddle; Layout.fillWidth: true }
-            Text { text: Theme.bytes(modelData.bytes); color: Theme.text; font.pixelSize: 12; font.family: Theme.monoFamily }
+            spacing: 10
+            Text { text: modelData.label; color: Theme.text; font.pixelSize: 13; font.bold: true; Layout.preferredWidth: 90 }
+            Text { text: modelData.pickedCount + " / " + modelData.count + " 处"; color: Theme.textFaint; font.pixelSize: 12; font.family: Theme.monoFamily; Layout.fillWidth: true }
+            Text { text: Theme.bytes(modelData.pickedBytes); color: Theme.text; font.pixelSize: 13; font.family: Theme.monoFamily }
         }
     }
-    Text { visible: d.items.length > 6; text: "还有 " + (d.items.length - 6) + " 处"; color: Theme.textFaint; font.pixelSize: 12 }
+    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+    Text {
+        visible: !d.permanent && Storage.pickedPermanentOnly > 0
+        text: "其中 " + Storage.pickedPermanentOnly + " 处是回收站本身, 只能永久删除; 移到回收站时会跳过它"
+        color: Theme.warn; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true
+    }
     RowLayout {
         visible: Storage.selectionPermanentOk
         spacing: 8

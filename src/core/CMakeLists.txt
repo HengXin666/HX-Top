@@ -35,6 +35,7 @@ add_library(hxcore STATIC
     storage/mounts.cpp storage/mounts.h
     storage/rules.cpp storage/rules.h
     storage/scan.cpp storage/scan.h
+    storage/selection.cpp storage/selection.h
     storage/suggest.cpp storage/suggest.h
     storage/tree.cpp
     storage_health/storage_health.cpp storage_health/storage_health.h
