@@ -53,8 +53,16 @@ EXCLUDES=()
 for pat in 'libGL*' 'libEGL*' 'libGLX*' 'libGLdispatch*' 'libOpenGL*' 'libvulkan*' 'libnvidia*' 'libcuda*' 'libgbm*' 'libdrm*' 'libwayland-client*' 'libwayland-egl*' 'libwayland-cursor*'; do
     EXCLUDES+=(--exclude-library "$pat")
 done
+# The Wayland client loads its EGL buffer integration as a plugin; without it Qt Quick gets no
+# GL context on Wayland ("Failed to create RHI") and the window never shows
+DEPS_ONLY=()
+if [ -d "$QT_PLUGINS/wayland-graphics-integration-client" ]; then
+    mkdir -p "$APPDIR/usr/plugins"
+    cp -r "$QT_PLUGINS/wayland-graphics-integration-client" "$APPDIR/usr/plugins/"
+    DEPS_ONLY=(--deploy-deps-only "$APPDIR/usr/plugins/wayland-graphics-integration-client")
+fi
 cd "$WORK"
-"$TOOLS/linuxdeploy-x86_64.AppImage" --appdir "$APPDIR" \
+"$TOOLS/linuxdeploy-x86_64.AppImage" --appdir "$APPDIR" "${DEPS_ONLY[@]}" \
     --executable "$APPDIR/usr/bin/hx-top" \
     --desktop-file "$APPDIR/usr/share/applications/$APP_ID.desktop" \
     --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APP_ID.png" \
