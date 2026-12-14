@@ -36,6 +36,19 @@ std::string_view key(Kind k) {
     return {};
 }
 
+std::string signalName(long long sig) {
+    switch (sig) {
+    case 4: return "SIGILL";
+    case 5: return "SIGTRAP";
+    case 6: return "SIGABRT";
+    case 7: return "SIGBUS";
+    case 8: return "SIGFPE";
+    case 11: return "SIGSEGV";
+    case 31: return "SIGSYS";
+    }
+    return "信号 " + std::to_string(sig);
+}
+
 void Problem::write(json::Writer &w) const {
     w.beginObject()
         .field("kind", key(kind))
@@ -69,10 +82,14 @@ std::pair<std::string, std::optional<rules::Safety>> advice(const Attribution &a
     return {"不认识这个程序, 看命令行确认后再决定", std::nullopt};
 }
 
-bool isKeep(const Attribution &a) { return a.rule && a.rule->safety == rules::Safety::Keep; }
+bool isKeep(const Attribution &a) {
+    return a.rule && a.rule->safety == rules::Safety::Keep;
+}
 
 // Memory of a desktop app the user opened is that app's business, and sources themselves are not leftovers
-bool skipForMemory(const Attribution &a) { return isKeep(a) || a.isSource || a.source.kind == origin::SourceKind::App; }
+bool skipForMemory(const Attribution &a) {
+    return isKeep(a) || a.isSource || a.source.kind == origin::SourceKind::App;
+}
 
 // Recent CPU share: the history window when it is long enough, else the lifetime average
 std::optional<double> sustainedCpu(const Proc &p, const Thresholds &t) {
@@ -87,12 +104,6 @@ double recentCpu(const Proc &p) {
     if (p.cpuWindow)
         return p.cpuWindow->share;
     return p.cpuNow.value_or(p.cpuLifetime);
-}
-
-std::string pct0(double v) {
-    char buf[32];
-    std::snprintf(buf, sizeof buf, "%.0f", v);
-    return buf;
 }
 
 } // namespace
@@ -122,6 +133,15 @@ std::vector<Problem> detect(const Snapshot &snap, const std::map<int, Attributio
             pr.recommendation = rec;
             pr.safety = safety;
             pr.endPids = {pid};
+            pr.pids = {pid};
+            pr.why = {"占着 " + bytes(p.memBytes()) + " (内存 " + bytes(p.info.rssBytes) + " + 交换 " +
+                          bytes(p.info.swapBytes) + "), 超过 " + bytes(t.idleMinBytes) + " 就算占得多",
+                      (p.cpuWindow && p.cpuWindow->secs >= 1.0 ? "最近 " + format::duration(p.cpuWindow->secs)
+                                                               : std::string("这一秒")) +
+                          "只用了 " + format::cores(*recent * 100.0) + ", 不到 " + format::cores(t.idleMaxCpu * 100.0) +
+                          " 就算闲着",
+                      "已经运行 " + format::duration(p.ageSecs) + ", 超过 " + format::duration(t.idleMinAgeSecs) +
+                          " 才会被提出来"};
             out.push_back(std::move(pr));
         }
     }
@@ -155,8 +175,8 @@ std::vector<Problem> detect(const Snapshot &snap, const std::map<int, Attributio
         Problem pr{Kind::Duplicate, nameOf(keep, a), ps.size()};
         pr.source = a.source.display();
         pr.workspace = a.workspace.display();
-        pr.summary = "同一个「" + nameOf(keep, a) + "」在 " + (pr.workspace == "-" ? k.second : pr.workspace) + " 开了 " +
-                     std::to_string(ps.size()) + " 份, 一共占 " + bytes(total);
+        pr.summary = "同一个「" + nameOf(keep, a) + "」在 " + (pr.workspace == "-" ? k.second : pr.workspace) +
+                     " 开了 " + std::to_string(ps.size()) + " 份, 一共占 " + bytes(total);
         double cpu = 0;
         for (auto *p : ps) {
             pr.rssBytes += p->info.rssBytes;
@@ -170,6 +190,13 @@ std::vector<Problem> detect(const Snapshot &snap, const std::map<int, Attributio
         pr.safety = safety;
         for (size_t i = 1; i < ps.size(); ++i)
             pr.endPids.push_back(ps[i]->info.pid);
+        for (auto *p : ps)
+            pr.pids.push_back(p->info.pid);
+        pr.why = {"同一条命令行在 " + (pr.workspace == "-" ? k.second : pr.workspace) + " 开了 " +
+                      std::to_string(ps.size()) + " 份, 两份以上就算重复",
+                  "合计占 " + bytes(total) + ", 超过 " + bytes(t.dupMinTotalBytes) + " 才会被提出来",
+                  "最新的一份 pid " + std::to_string(keep.info.pid) + " 已运行 " + format::duration(keep.ageSecs) +
+                      ", 最早的已运行 " + format::duration(ps.back()->ageSecs)};
         out.push_back(std::move(pr));
     }
 
@@ -185,7 +212,7 @@ std::vector<Problem> detect(const Snapshot &snap, const std::map<int, Attributio
                                ? "最近 " + format::duration(p.cpuWindow->secs)
                                : std::string("启动以来");
         Problem pr{Kind::SustainedCpu, nameOf(p, a)};
-        pr.summary = "「" + nameOf(p, a) + "」" + span + "平均占用 " + pct0(*share * 100.0) + "% 的一个核心";
+        pr.summary = "「" + nameOf(p, a) + "」" + span + "平均用 " + format::cores(*share * 100.0);
         pr.source = a.source.display();
         pr.workspace = a.workspace.display();
         pr.rssBytes = p.info.rssBytes;
@@ -196,6 +223,16 @@ std::vector<Problem> detect(const Snapshot &snap, const std::map<int, Attributio
         pr.safety = safety;
         if (p.info.uid == snap.ownUid && !isKeep(a))
             pr.endPids = {pid};
+        pr.pids = {pid};
+        bool windowed = p.cpuWindow && p.cpuWindow->secs >= t.cpuMinWindowSecs;
+        pr.why = {windowed ? "最近 " + format::duration(p.cpuWindow->secs) + "平均用 " + format::cores(*share * 100.0) +
+                                 ", 连续 " + format::duration(t.cpuMinWindowSecs) + "以上超过 " +
+                                 format::cores(t.cpuMinShare * 100.0) + " 就算一直很忙"
+                           : "启动 " + format::duration(p.ageSecs) + " 以来平均用 " + format::cores(*share * 100.0) +
+                                 ", 超过 " + format::cores(t.cpuLifetimeMinShare * 100.0) + " 就算一直很忙",
+                  "这一秒用了 " + format::cores(p.cpuNow.value_or(0.0) * 100.0) + ", 占内存 " + bytes(p.memBytes())};
+        if (p.info.uid != snap.ownUid)
+            pr.why.push_back("不是你的进程, 这里不提供结束");
         out.push_back(std::move(pr));
     }
 
@@ -210,6 +247,10 @@ std::vector<Problem> detect(const Snapshot &snap, const std::map<int, Attributio
         pr.workspace = c.exe;
         pr.recommendation =
             "最后一次信号 " + std::to_string(c.lastSignal) + " · coredumpctl info " + std::to_string(c.lastPid);
+        pr.why = {"最近 24 小时 coredump 记了 " + std::to_string(c.count) + " 次崩溃, " +
+                      std::to_string(t.crashMinCount) + " 次以上才会被提出来",
+                  "最后一次是 pid " + std::to_string(c.lastPid) + ", 被 " + signalName(c.lastSignal) + " 结束",
+                  "程序 " + c.exe};
         out.push_back(std::move(pr));
     }
 
@@ -255,7 +296,8 @@ std::vector<CrashGroup> parseCrashes(std::string_view json) {
     std::vector<CrashGroup> out;
     for (auto &[k, g] : byExe)
         out.push_back(std::move(g));
-    std::stable_sort(out.begin(), out.end(), [](const CrashGroup &a, const CrashGroup &b) { return a.count > b.count; });
+    std::stable_sort(out.begin(), out.end(),
+                     [](const CrashGroup &a, const CrashGroup &b) { return a.count > b.count; });
     return out;
 }
 

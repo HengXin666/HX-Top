@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(hx-top VERSION 0.3.1 LANGUAGES CXX)
+project(hx-top VERSION 0.3.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -37,6 +37,7 @@ qt_add_qml_module(hx-top
         qml/components/Chip.qml
         qml/components/GroupRow.qml
         qml/components/HxButton.qml
+        qml/components/HxCheck.qml
         qml/components/HxDialog.qml
         qml/components/Mascot.qml
         qml/components/PageHeader.qml
@@ -49,6 +50,7 @@ qt_add_qml_module(hx-top
         qml/components/Toast.qml
         qml/dialogs/AboutDialog.qml
         qml/dialogs/KillDialog.qml
+        qml/dialogs/ProblemDialog.qml
         qml/dialogs/UpdateDialog.qml
         qml/pages/AppsPage.qml
         qml/pages/DevicePage.qml
@@ -59,6 +61,7 @@ qt_add_qml_module(hx-top
         qml/pages/ProcessesPage.qml
         qml/pages/StoragePage.qml
         qml/pages/storage/CleanDialog.qml
+        qml/pages/storage/CleanProgress.qml
         qml/pages/storage/CleanSection.qml
         qml/pages/StoragePage.qml
         qml/pages/storage/HealthSection.qml
@@ -70,6 +73,7 @@ qt_add_qml_module(hx-top
         src/app/DeviceViews.cpp
         src/app/Hx.cpp src/app/Hx.h
         src/app/HxRows.cpp
+        src/app/HxProblem.cpp
         src/app/IconProvider.h
         src/app/PollingService.cpp src/app/PollingService.h
         src/app/RowModel.cpp src/app/RowModel.h

@@ -52,6 +52,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.2" date="2026-12-14">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.2</url>
+      <description translate="no">
+        <p>Overview problems open a detail sheet with the measured values, why they were flagged, who started them and what to do. Cleanup suggestions are grouped and folded by category with select all, and cleaning shows a cancellable progress bar and a result.</p>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-14">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.1</url>
       <description translate="no">

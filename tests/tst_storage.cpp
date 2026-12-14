@@ -1,15 +1,17 @@
 #include <QTest>
 #include <atomic>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
-#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include "core/format.h"
+#include "core/json.h"
 #include "core/run.h"
 #include "core/storage/clean.h"
 #include "core/storage/mounts.h"
+#include "core/storage/selection.h"
 #include "core/update.h"
 
 using namespace hx;
@@ -58,8 +60,8 @@ void age(const std::string &p, int days) {
 }
 
 void git(const std::string &dir, std::vector<std::string> args) {
-    std::vector<std::string> argv = {"git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c",
-                                     "init.defaultBranch=main"};
+    std::vector<std::string> argv = {
+        "git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main"};
     argv.insert(argv.end(), args.begin(), args.end());
     QVERIFY(run::capture(argv).ok());
 }
@@ -289,14 +291,147 @@ private slots:
         QVERIFY(fs::is_empty(env.trash + "/files"));
     }
 
+    void suggestionsGroupByCategoryThenRule() {
+        auto cachePip = testRule(true, true, false, "pip"), cacheUv = testRule(true, true, false, "uv");
+        auto info = testRule(false, false, true, "pacman");
+        const Rule *rust = cleanRule("rust-target");
+        QVERIFY(rust && rust->category() == Category::Build);
+        QCOMPARE(cachePip.category(), Category::Cache);
+        std::vector<Suggestion> list = {
+            {"a", rust, "/h/p1/target", 300, std::nullopt},        {"b", &cachePip, "/h/.cache/pip", 50, std::nullopt},
+            {"c", rust, "/h/p2/target", 900, std::nullopt},        {"d", &cacheUv, "/h/.cache/uv", 70, std::nullopt},
+            {"e", &info, "/var/cache/pacman", 5000, std::nullopt},
+        };
+        auto groups = groupSuggestions(list);
+        QCOMPARE(groups.size(), 3u);
+        // categories keep the table order, whatever the sizes
+        QCOMPARE(groups[0].category, Category::Cache);
+        QCOMPARE(groups[1].category, Category::Build);
+        QCOMPARE(groups[0].bytes, 120u);
+        QCOMPARE(groups[0].count, 2u);
+        QCOMPARE(groups[0].rules.size(), 2u);
+        // rules largest first, items largest first
+        QCOMPARE(groups[0].rules[0].rule->id, std::string_view("uv"));
+        QCOMPARE(groups[1].rules.size(), 1u);
+        QCOMPARE(groups[1].rules[0].items, (std::vector<std::size_t>{2, 0}));
+        QCOMPARE(groups[1].bytes, 1200u);
+        QCOMPARE(groups[2].selectable, 0u);
+        QVERIFY(groupSuggestions({}).empty());
+    }
+
+    void selectionPicksGroupsAndAllButNeverInfo() {
+        auto pip = testRule(true), keepOnly = testRule(false, true, false, "trash-ish");
+        auto info = testRule(false, false, true, "pacman");
+        std::vector<Suggestion> list = {{"a", &pip, "/h/a", 10, std::nullopt},
+                                        {"b", &keepOnly, "/h/b", 20, std::nullopt},
+                                        {"c", &info, "/var/c", 40, std::nullopt}};
+        Selection sel;
+        QCOMPARE(sel.state(list, {0, 1, 2}), Check::None);
+        sel.setAll(list, true);
+        QCOMPARE(sel.count(), 2u);
+        QVERIFY(!sel.contains("c"));
+        QCOMPARE(sel.bytes(list), 30u);
+        // info-only items do not count against "all"
+        QCOMPARE(sel.state(list, {0, 1, 2}), Check::All);
+        QVERIFY(!sel.permanentOk(list));
+        QVERIFY(!sel.toggle(list[2]));
+        QVERIFY(sel.toggle(list[1]));
+        QCOMPARE(sel.state(list, {0, 1}), Check::Some);
+        QVERIFY(sel.permanentOk(list));
+        QCOMPARE(sel.count(list, {0, 1}), 1u);
+        QCOMPARE(sel.bytes(list, {1}), 0u);
+        sel.set(list, {1}, true);
+        QCOMPARE(sel.picked(list).size(), 2u);
+        QCOMPARE(sel.picked(list)[0].id, std::string("a"));
+        sel.set(list, {0, 1}, false);
+        QCOMPARE(sel.count(), 0u);
+        sel.setAll(list, true);
+        // what was removed drops out of the selection
+        sel.retain({list[1]});
+        QCOMPARE(sel.count(), 1u);
+        QVERIFY(sel.contains("b"));
+        sel.setAll(list, false);
+        QCOMPARE(sel.state(list, {0, 1}), Check::None);
+        QCOMPARE(checkKey(Check::Some), std::string_view("some"));
+    }
+
+    void cleanReportsProgressAndStopsWhenCancelled() {
+        Tmp t("progress");
+        auto home = t / "home";
+        auto env = envFor(home);
+        auto r = testRule(true);
+        std::vector<Suggestion> items;
+        for (int i = 0; i < 4; ++i) {
+            write(home + "/.cache/pip" + std::to_string(i) + "/x", 10);
+            items.push_back(
+                {"s" + std::to_string(i), &r, home + "/.cache/pip" + std::to_string(i), 100u + i, std::nullopt});
+        }
+        // one that a safety rule refuses still counts as handled
+        items.push_back({"gone", &r, home + "/.cache/missing", 7, std::nullopt});
+        std::vector<CleanProgress> seen;
+        CleanControl ctl;
+        ctl.onProgress = [&](const CleanProgress &p) { seen.push_back(p); };
+        auto rep = clean(items, Mode::Permanent, env, ctl);
+        QCOMPARE(rep.removed.size(), 4u);
+        QCOMPARE(rep.refused.size(), 1u);
+        QVERIFY(!rep.cancelled && rep.skipped.empty());
+        // once before each item, once at the end
+        QCOMPARE(seen.size(), 6u);
+        QCOMPARE(seen[0].done, 0u);
+        QCOMPARE(seen[0].total, 5u);
+        QCOMPARE(seen[0].current, home + "/.cache/pip0");
+        QCOMPARE(seen[0].bytesTotal, 413u);
+        QCOMPARE(seen[2].done, 2u);
+        QCOMPARE(seen[2].freed, 201u);
+        QCOMPARE(seen.back().done, 5u);
+        QCOMPARE(seen.back().bytesDone, 413u);
+        QCOMPARE(seen.back().freed, 406u);
+        QCOMPARE(seen.back().problems, 1u);
+        QVERIFY(seen.back().current.empty());
+        for (std::size_t i = 1; i < seen.size(); ++i)
+            QVERIFY(seen[i].done >= seen[i - 1].done);
+
+        // cancelling after the first item leaves the rest untouched and listed
+        std::vector<Suggestion> more;
+        for (int i = 0; i < 3; ++i) {
+            write(home + "/.cache/uv" + std::to_string(i) + "/x", 10);
+            more.push_back({"u" + std::to_string(i), &r, home + "/.cache/uv" + std::to_string(i), 10, std::nullopt});
+        }
+        std::atomic<bool> stop{false};
+        CleanControl halt;
+        halt.cancel = &stop;
+        halt.onProgress = [&](const CleanProgress &p) {
+            if (p.done == 1)
+                stop = true;
+        };
+        auto cut = clean(more, Mode::Trash, env, halt);
+        QVERIFY(cut.cancelled);
+        QCOMPARE(cut.removed.size(), 1u);
+        QCOMPARE(cut.skipped.size(), 2u);
+        QVERIFY(fs::exists(home + "/.cache/uv1/x") && fs::exists(home + "/.cache/uv2/x"));
+        json::Writer w;
+        cut.write(w);
+        QVERIFY(w.str().find("\"cancelled\"") != std::string::npos);
+        // a run that was not cancelled writes the same JSON as before (the CLI never cancels)
+        json::Writer plain;
+        rep.write(plain);
+        QVERIFY(plain.str().find("cancelled") == std::string::npos);
+        QVERIFY(plain.str().find("skipped") == std::string::npos);
+    }
+
     void installReplacesTheTargetOnlyAfterVerifying() {
         Tmp t("update");
-        std::string body = std::string("\x7f" "ELF\x02\x01\x01\x00" "AI\x02", 11) + std::string(100, '\0');
+        std::string body = std::string("\x7f"
+                                       "ELF\x02\x01\x01\x00"
+                                       "AI\x02",
+                                       11) +
+                           std::string(100, '\0');
         std::ofstream(t / "new.AppImage", std::ios::binary) << body;
         std::ofstream(t / "HX-Top.AppImage") << "old";
         fs::permissions(t / "HX-Top.AppImage", fs::perms::owner_all);
-        update::Release rel{"v9", "9", "HX-Top-9-x86_64.AppImage", "file://" + (t / "new.AppImage"), body.size(),
-                            std::string(40, '0'), ""};
+        update::Release rel{
+            "v9", "9", "HX-Top-9-x86_64.AppImage", "file://" + (t / "new.AppImage"), body.size(), std::string(40, '0'),
+            ""};
         auto noop = [](std::uint64_t, std::uint64_t) {};
         QVERIFY_THROWS_EXCEPTION(std::runtime_error, update::install(rel, t / "HX-Top.AppImage", noop));
         QCOMPARE(format::readFile(t / "HX-Top.AppImage"), "old");
