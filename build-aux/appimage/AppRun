@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
-# AppImage entry: the GTK plugin's environment, minus its forced X11 backend and Adwaita theme; libraries are pristine system copies found through LD_LIBRARY_PATH
+# AppImage entry: linuxdeploy-plugin-qt's hook (bundled Qt plugins and QML modules), then the program
 HERE="$(dirname "$(readlink -f "$0")")"
 export APPDIR="${APPDIR:-$HERE}"
-user_backend=${GDK_BACKEND-}
-user_theme=${GTK_THEME-}
 for hook in "$HERE"/apprun-hooks/*.sh; do
     [ -f "$hook" ] && . "$hook"
 done
-if [ -n "$user_backend" ]; then export GDK_BACKEND=$user_backend; else unset GDK_BACKEND; fi
-if [ -n "${APPIMAGE_GTK_THEME-}" ]; then export GTK_THEME=$APPIMAGE_GTK_THEME
-elif [ -n "$user_theme" ]; then export GTK_THEME=$user_theme
-else unset GTK_THEME; fi
 export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$HERE/usr/bin/hx-top" "$@"

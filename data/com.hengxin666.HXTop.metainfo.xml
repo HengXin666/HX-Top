@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.hengxin666.HXTop</id>
+  <name>HX-Top</name><!--Translators: The summary should be 35 characters or less according to Flathub appstream guidelines-->
+  <summary>See which processes need handling</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </recommends>
+  <description>
+    <p>
+      HX-Top is a task manager that shows at a glance which processes need handling, what each one is and who started it.
+    </p>
+    <ul>
+      <li>Overview of CPU, memory, GPU, storage and network</li>
+      <li>Problems: idle processes holding memory, duplicates, constant CPU use, repeated crashes</li>
+      <li>Origins: the terminal, IDE, agent or systemd unit behind each process</li>
+      <li>Storage usage with cleanup suggestions</li>
+      <li>A JSON command line for scripts and agents</li>
+    </ul>
+  </description>
+  <url type="homepage">https://github.com/HengXin666/HX-Top</url>
+  <url type="bugtracker">https://github.com/HengXin666/HX-Top/issues</url>
+  <url type="vcs-browser">https://github.com/HengXin666/HX-Top</url>
+  <content_rating type="oars-1.1"/>
+  <developer id="com.hengxin666">
+    <name translate="no">HengXin666</name>
+  </developer>
+  <launchable type="desktop-id">com.hengxin666.HXTop.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#94c4ff</color>
+    <color type="primary" scheme_preference="dark">#2d5e9a</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v7/overview-dark.jpg</image>
+      <caption>Overview in dark theme</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v7/storage-dark.jpg</image>
+      <caption>Storage page in dark theme</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/HengXin666/HX-Top/main/docs/screenshots/ui-v7/processes-dark.jpg</image>
+      <caption>Processes grouped by origin</caption>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.3.0" date="2026-12-14">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.0</url>
+      <description translate="no">
+        <p>Rewritten in C++20 with a Qt 6 / QML interface: lower idle CPU and memory, a frameless window in the same HXLoLi sheet design, and the same JSON command line.</p>
+      </description>
+    </release>
+    <release version="0.2.1" date="2026-12-13">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.2.1</url>
+      <description translate="no">
+        <p>The mascot is now the HXLoLi blog's own 看板娘, with a new app icon from her. Pages show concrete values (busy cores, GB used and free, VRAM, watts, Wh and time left) instead of bare percentages.</p>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-12-13">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.2.0</url>
+      <description translate="no">
+        <p>The whole interface is redrawn in the v7 "HXLoLi sheet" design with a mascot: a dotted page, a profile sidebar and every page on one rounded sheet. New app icon.</p>
+      </description>
+    </release>
+    <release version="0.1.1" date="2026-12-13">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.1.1</url>
+      <description translate="no">
+        <p>First HX-Top release. The AppImage updates itself from GitHub Releases (menu, daily launch check, hx-top update).</p>
+      </description>
+    </release>
+  </releases>
+  <custom>
+    <value key="Purism::form_factor">mobile</value>
+  </custom>
+</component>

@@ -42,15 +42,35 @@ Item {
                 Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
                 Text {
                     Layout.fillWidth: true
-                    text: AppInfo.host + "  ·  " + AppInfo.os
+                    text: AppInfo.host + "  ·  " + AppInfo.os + (Hx.hasAnalysis ? "  ·  " + Hx.summary.procCount + " 个进程" : "")
                     color: Theme.textDim
                     font.pixelSize: 12
                     elide: Text.ElideRight
+                }
+                RowLayout {
+                    visible: (Hx.summary.running || []).length > 0
+                    spacing: 6
+                    Layout.fillWidth: true
+                    clip: true
+                    Text { text: "在跑"; color: Theme.textFaint; font.pixelSize: 11 }
+                    Repeater {
+                        model: Hx.summary.running || []
+                        delegate: Rectangle {
+                            required property string modelData
+                            implicitWidth: Math.min((profile.width - 40) / 3 - 6, chipText.implicitWidth + 16)
+                            implicitHeight: 22
+                            radius: 11
+                            color: "transparent"
+                            border.color: Theme.line
+                            Text { id: chipText; anchors.centerIn: parent; width: parent.width - 12; text: parent.modelData; color: Theme.textDim; font.pixelSize: 11; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter }
+                        }
+                    }
                 }
             }
         }
 
         Flickable {
+            id: navFlick
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentHeight: nav.implicitHeight
@@ -89,6 +109,24 @@ Item {
                     }
                 }
             }
+        }
+
+        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            rowSpacing: 6
+            readonly property var bat: (Hx.dev.bats || []).length ? Hx.dev.bats[0] : null
+            Text { visible: parent.bat !== null; text: "电池"; color: Theme.textFaint; font.pixelSize: 11 }
+            Text {
+                visible: parent.bat !== null
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+                text: parent.bat ? (parent.bat.energy !== undefined ? Math.round(parent.bat.energy) + " Wh · " : "") + parent.bat.state : ""
+                color: Theme.textDim; font.pixelSize: 11; font.family: Theme.monoFamily
+            }
+            Text { text: "采集"; color: Theme.textFaint; font.pixelSize: 11 }
+            Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; text: "每秒 · 后台降频"; color: Theme.textDim; font.pixelSize: 11 }
         }
     }
 

@@ -22,7 +22,7 @@ The HXLoLi blog's own mascot (brown-haired chibi girl, white lab coat, blue polk
 
 ## Tokens
 
-`tools/hx-tokens.py` holds the table and writes `data/resources/hx-tokens.css` (light), `data/resources/style-dark.css` (dark) and `src/ui/palette.rs` (colors cairo draws with). Change a color there, never in the generated files
+`qml/Theme.qml` holds the table (light and dark, following the system colour scheme). Change a colour there, never in a page
 
 | token | light | dark | use |
 | --- | --- | --- | --- |
@@ -52,18 +52,10 @@ The HXLoLi blog's own mascot (brown-haired chibi girl, white lab coat, blue polk
 - Spacing: sidebar 256 px with 16 padding; sheet margin 12, padding 24/32; 20–22 px between sections; list rows 50 px; process rows 42 (head) / 34 (child); nav rows 33.
 - Motion: 160 ms color, 200 ms nav line width and fold chevron, ease (.22,1,.36,1); nothing moves while idle.
 
-## GTK 4 mapping (as built)
-- Window: `AdwApplicationWindow` with class `hx-window`; the dots are `dots-light.svg` / `dots-dark.svg` tiled at 22 px (`.dark` is set from `AdwStyleManager`). The sheet is a `GtkOverlay.sheet` (22 px radius, 1 px border) with `GtkWindowControls` in its top right corner and the header in a `GtkWindowHandle`
-- Sidebar (`sidebar.rs`): profile card with the mascot's head in a clipped box, wordmark, tagline, host line, running chips; nav rows are buttons whose `.nav-line` grows from 14 to 34 px and turns pink on the current page (200 ms `min-width` transition); values are mono labels
-- Header: kicker, title, a slot for the page's control (segmented box, device switch), description, search pill with ctrl K keycaps; one search for the whole app, routed to 进程
-- Lists: the blog list (`.row`, grey category column, title over a 12 px line, mono value at the right) and folds (`.fold`, chevron drawn with cairo and turned 90° when open)
-- Charts (`chart.rs`): cairo, one 1.75 px line plus a flat fill at alpha .14, a 1.25 px neutral second series, dashed guides at 25/50/75 %, no axes; redrawn only while mapped
-- Icons: line glyphs drawn with cairo in the widget's text color (`kit::Glyph`), app icons from the icon theme or the app's .desktop entry, else a monogram tile
-- Process tree: `GtkListView` over `BoxedAnyObject` rows (head 42 px, member 34 px indented 62 px); the detail pane is a card beside it
-- Dialogs: drawn on the window overlay: scrim, `.dlg` card (18 px), the mascot's head over the top edge; kill confirm, storage clean confirm (trash by default), update offer / download with steps / done, about
-- Mascot: PNGs in the gresource, decoded only when shown at twice the shown size and cached as `GdkTexture`
-- Fonts: Noto Sans CJK SC for UI; M PLUS Rounded 1c for the wordmark, kickers and big numerals when installed (not bundled), else Noto Sans; JetBrains Mono for values
-
-## Blacklist
-
-Nothing from the upstream Resources interface is used or may come back (see AGENTS.md): no ResPage pages, stock sidebar, ResGraph, PreferencesGroup or ActionRow lists, upstream dialogs or icons
+## Qt Quick mapping (as built)
+- Window: frameless `Window` in `qml/Main.qml`, drawn dots behind a 22 px sheet with a 1 px border; `TitleBar.qml` draws the window controls and starts system moves, edges start system resizes. Window size is set by the user only, never by content
+- Sidebar: `Sidebar.qml`, profile card with the calm mascot head, TOC-line nav from `PageRegistry`
+- Pages: one `Loader` for the current page; cards are `components/Card.qml`, charts `components/Chart.qml` (Canvas, redrawn only while visible)
+- Process tree: `ListView` over `RowModel` (head 42 px, member 34 px indented); the detail pane is a card beside it
+- Dialogs: `HxDialog.qml` on the window overlay (scrim, 18 px card, the mascot peeking over the top edge)
+- Nothing from any other app's interface is used

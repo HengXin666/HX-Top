@@ -6,3 +6,5 @@ function(hx_test name)
 endfunction()
 
 hx_test(tst_core)
+hx_test(tst_procs)
+hx_test(tst_storage)

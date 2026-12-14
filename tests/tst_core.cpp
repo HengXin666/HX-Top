@@ -45,10 +45,7 @@ private slots:
         QCOMPARE(cores(1800.0), "18 核");
         QCOMPARE(hoursMin(2.09), "2 时 05 分");
         QCOMPARE(hoursMin(0.5), "30 分");
-        QCOMPARE(lossy("a\xff"
-                       "b"),
-                 "a\xEF\xBF\xBD"
-                 "b");
+        QCOMPARE(lossy("a\xff" "b"), "a\xEF\xBF\xBD" "b");
     }
 
     void machineNamesReadCleanly() {

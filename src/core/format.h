@@ -18,6 +18,8 @@ std::string hoursMin(double h);
 // Small text helpers shared by the parsers
 std::string_view trim(std::string_view s);
 std::vector<std::string_view> splitWs(std::string_view s);
+// views into a temporary would dangle
+std::vector<std::string_view> splitWs(std::string &&) = delete;
 std::string readFile(const std::string &path);
 bool startsWith(std::string_view s, std::string_view p);
 bool endsWith(std::string_view s, std::string_view p);

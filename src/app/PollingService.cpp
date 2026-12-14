@@ -4,9 +4,7 @@
 
 PollingService::PollingService(QObject *parent) : QObject(parent) {}
 
-PollingService::~PollingService() {
-    stopWorker();
-}
+PollingService::~PollingService() { stopWorker(); }
 
 void PollingService::stopWorker() {
     if (worker_.joinable()) {

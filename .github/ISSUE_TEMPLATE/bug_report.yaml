@@ -36,7 +36,7 @@ body:
     attributes:
       label: Debug Logs
       description: |
-        ⚠️ Please run Resources once with debug logs enabled (if possible) and include the terminal output here. This is extremely important and helps us to get hardware and software information in a streamlined way. Without debug logs, we might not be able to help you.
+        ⚠️ Please run HX-Top once with debug logs enabled (if possible) and include the terminal output here. This is extremely important and helps us to get hardware and software information in a streamlined way. Without debug logs, we might not be able to help you.
 
         You can do this by running `flatpak run --env=RUST_LOG=hx_top=debug com.hengxin666.HXTop` in your terminal if you've installed HX-Top using Flatpak. Otherwise run `RUST_LOG=hx_top=debug hx-top`.
 
@@ -58,7 +58,7 @@ body:
       description: |
         Please provide information about your environment if you were not able to include debug logs as described above.
       placeholder: |
-        Resources version: 1.10.2 (you can find this in the 'About' dialog)
+        HX-Top version: 0.3.0 (you can find this in the 'About' dialog)
         Package type: Flatpak
         Operating system: Ubuntu 22.04
         Hardware info: Intel i7-7700k, Nvidia GTX 1080, …

@@ -6,7 +6,6 @@ Rectangle {
     id: b
     property string text
     property string kind: "secondary"
-    property bool enabled: true
     signal clicked()
 
     implicitWidth: label.implicitWidth + 32

@@ -13,6 +13,8 @@ class AppInfo : public QObject {
     Q_PROPERTY(QString host READ host CONSTANT)
     Q_PROPERTY(QString os READ os CONSTANT)
     Q_PROPERTY(QString cpu READ cpu CONSTANT)
+    Q_PROPERTY(QString uiFont READ uiFont CONSTANT)
+    Q_PROPERTY(QString monoFont READ monoFont CONSTANT)
 
 public:
     explicit AppInfo(QObject *parent = nullptr);
@@ -20,7 +22,11 @@ public:
     QString host() const { return host_; }
     QString os() const { return os_; }
     QString cpu() const { return cpu_; }
+    QString uiFont() const { return uiFont_; }
+    QString monoFont() const { return monoFont_; }
+    // HX_TOP_<name>_DEMO for headless screenshots, empty normally
+    Q_INVOKABLE QString demo(const QString &name) const;
 
 private:
-    QString host_, os_, cpu_;
+    QString host_, os_, cpu_, uiFont_, monoFont_;
 };
