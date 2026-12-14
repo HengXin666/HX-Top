@@ -12,9 +12,15 @@
 
 namespace {
 
-QString q(const std::string &s) { return QString::fromStdString(s); }
-QString q(std::string_view s) { return QString::fromUtf8(s.data(), qsizetype(s.size())); }
-qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
+QString q(const std::string &s) {
+    return QString::fromStdString(s);
+}
+QString q(std::string_view s) {
+    return QString::fromUtf8(s.data(), qsizetype(s.size()));
+}
+qint64 nowMs() {
+    return QDateTime::currentMSecsSinceEpoch();
+}
 
 QString kindShort(hx::problems::Kind k) {
     using K = hx::problems::Kind;
@@ -46,6 +52,11 @@ QVariantList intList(const std::vector<int> &v) {
 
 } // namespace
 
+QString Hx::problemKey(const hx::problems::Problem &p, std::size_t i) {
+    return q(std::string(hx::problems::key(p.kind))) + "/" + q(p.name) + "/" +
+           (p.endPids.empty() ? QString::number(i) : QString::number(p.endPids[0]));
+}
+
 void Hx::buildSummary() {
     const auto &a = data_->analysis;
     const auto &probs = data_->problems;
@@ -67,25 +78,23 @@ void Hx::buildSummary() {
             sub += " · " + q(p.workspace);
         if (p.runtimeSecs > 0)
             sub += " · 已运行 " + runText(p.runtimeSecs);
-        plist.push_back(QVariantMap{
-            {"key", q(std::string(hx::problems::key(p.kind))) + "/" + q(p.name) + "/" +
-                        (p.endPids.empty() ? QString::number(i) : QString::number(p.endPids[0]))},
-            {"kind", q(hx::problems::key(p.kind))},
-            {"kindLabel", kindShort(p.kind)},
-            {"title", q(hx::problems::title(p.kind))},
-            {"name", q(p.name)},
-            {"count", int(p.count)},
-            {"summary", q(p.summary)},
-            {"sub", sub},
-            {"source", q(p.source)},
-            {"workspace", q(p.workspace)},
-            {"mem", double(p.rssBytes + p.swapBytes)},
-            {"cpu", p.cpuPercent},
-            {"recommendation", q(p.recommendation)},
-            {"safety", p.safety ? q(hx::rules::key(*p.safety)) : QString()},
-            {"safetyLabel", p.safety ? q(hx::rules::label(*p.safety)) : QString("先看看")},
-            {"endPids", intList(p.endPids)},
-            {"endable", safe}});
+        plist.push_back(QVariantMap{{"key", problemKey(p, i)},
+                                    {"kind", q(hx::problems::key(p.kind))},
+                                    {"kindLabel", kindShort(p.kind)},
+                                    {"title", q(hx::problems::title(p.kind))},
+                                    {"name", q(p.name)},
+                                    {"count", int(p.count)},
+                                    {"summary", q(p.summary)},
+                                    {"sub", sub},
+                                    {"source", q(p.source)},
+                                    {"workspace", q(p.workspace)},
+                                    {"mem", double(p.rssBytes + p.swapBytes)},
+                                    {"cpu", p.cpuPercent},
+                                    {"recommendation", q(p.recommendation)},
+                                    {"safety", p.safety ? q(hx::rules::key(*p.safety)) : QString()},
+                                    {"safetyLabel", p.safety ? q(hx::rules::label(*p.safety)) : QString("先看看")},
+                                    {"endPids", intList(p.endPids)},
+                                    {"endable", safe}});
     }
     problemRows_.setRows(plist);
 
@@ -120,14 +129,14 @@ void Hx::buildSummary() {
     QVariantList topList;
     double maxBytes = tops.empty() ? 1 : double(std::max<std::uint64_t>(tops[0].bytes, 1));
     for (std::size_t i = 0; i < tops.size() && i < 8; ++i)
-        topList.push_back(QVariantMap{{"key", tops[i].label},
-                                      {"label", tops[i].n > 1 ? tops[i].label + " x" + QString::number(tops[i].n)
-                                                              : tops[i].label},
-                                      {"kind", tops[i].kind},
-                                      {"bytes", double(tops[i].bytes)},
-                                      {"frac", double(tops[i].bytes) / maxBytes},
-                                      {"icon", iconFor(tops[i].hints)},
-                                      {"mono", monogram(tops[i].label, 2)}});
+        topList.push_back(
+            QVariantMap{{"key", tops[i].label},
+                        {"label", tops[i].n > 1 ? tops[i].label + " x" + QString::number(tops[i].n) : tops[i].label},
+                        {"kind", tops[i].kind},
+                        {"bytes", double(tops[i].bytes)},
+                        {"frac", double(tops[i].bytes) / maxBytes},
+                        {"icon", iconFor(tops[i].hints)},
+                        {"mono", monogram(tops[i].label, 2)}});
     summary_ = QVariantMap{{"procCount", int(a.snap.procs.size())},
                            {"sourceCount", int(a.groups.size())},
                            {"problemCount", int(probs.size())},
@@ -166,7 +175,9 @@ void Hx::buildProcRows() {
     if (!data_)
         return;
     const auto &a = data_->analysis;
-    auto mode = procMode_ == "app" ? hx::procs::Mode::App : procMode_ == "flat" ? hx::procs::Mode::Flat : hx::procs::Mode::Origin;
+    auto mode = procMode_ == "app"    ? hx::procs::Mode::App
+                : procMode_ == "flat" ? hx::procs::Mode::Flat
+                                      : hx::procs::Mode::Origin;
     auto groups = hx::procs::build(a, mode, procQuery_.toLower().toStdString());
     // groups keep their order for 15 s so rows do not jump around while being read
     if (mode != hx::procs::Mode::Flat && nowMs() - procOrderAt_ < 15000 && procQuery_.isEmpty()) {
@@ -188,22 +199,22 @@ void Hx::buildProcRows() {
             rows.push_back(row(g));
         if (!flat && !expanded_.contains(key))
             continue;
-        std::size_t limit = flat || expandedAll_.contains(key) ? g.pids.size() : std::min<std::size_t>(g.pids.size(), 6);
+        std::size_t limit =
+            flat || expandedAll_.contains(key) ? g.pids.size() : std::min<std::size_t>(g.pids.size(), 6);
         for (std::size_t i = 0; i < limit; ++i) {
             int pid = g.pids[i];
             const auto &p = a.snap.procs.at(pid);
             const auto &attr = a.attrs.at(pid);
-            rows.push_back(QVariantMap{
-                {"key", key + "/" + QString::number(pid)},
-                {"type", "proc"},
-                {"pid", pid},
-                {"title", attr.rule ? q(attr.rule->title) : q(p.info.exeName())},
-                {"exe", q(p.info.exeName())},
-                {"mem", double(p.info.rssBytes)},
-                {"swap", double(p.info.swapBytes)},
-                {"cores", q(hx::format::cores(hx::procs::cpuOf(a, pid)))},
-                {"run", runText(p.ageSecs)},
-                {"flat", flat}});
+            rows.push_back(QVariantMap{{"key", key + "/" + QString::number(pid)},
+                                       {"type", "proc"},
+                                       {"pid", pid},
+                                       {"title", attr.rule ? q(attr.rule->title) : q(p.info.exeName())},
+                                       {"exe", q(p.info.exeName())},
+                                       {"mem", double(p.info.rssBytes)},
+                                       {"swap", double(p.info.swapBytes)},
+                                       {"cores", q(hx::format::cores(hx::procs::cpuOf(a, pid)))},
+                                       {"run", runText(p.ageSecs)},
+                                       {"flat", flat}});
         }
         if (limit < g.pids.size())
             rows.push_back(QVariantMap{{"key", key + "/more"},
@@ -221,7 +232,7 @@ void Hx::buildOriginRows() {
     using K = hx::origin::SourceKind;
     const std::pair<K, const char *> sections[] = {
         {K::Agent, "AI 助手和它们开的进程"}, {K::Ide, "编辑器和它们的语言服务"}, {K::Terminal, "在终端里启动的"},
-        {K::App, "桌面上打开的应用"},       {K::Container, "容器里跑的"},          {K::Unit, "systemd 服务"},
+        {K::App, "桌面上打开的应用"},        {K::Container, "容器里跑的"},       {K::Unit, "systemd 服务"},
         {K::Orphan, "启动它的程序已经退出"}, {K::Unknown, "认不出来源"}};
     QVariantList rows;
     for (auto [kind, title] : sections) {
@@ -283,7 +294,8 @@ void Hx::buildAppRows() {
                 items.push_back(r);
             }
         auto parts = QString(title).split('|');
-        rows.push_back(QVariantMap{{"key", "s/" + parts[0]}, {"type", "section"}, {"name", parts[0]}, {"sub", parts[1]}});
+        rows.push_back(
+            QVariantMap{{"key", "s/" + parts[0]}, {"type", "section"}, {"name", parts[0]}, {"sub", parts[1]}});
         if (items.isEmpty())
             rows.push_back(QVariantMap{{"key", "e/" + parts[0]}, {"type", "empty"}, {"name", "现在没有"}});
         rows.append(items);
@@ -336,25 +348,26 @@ QVariantMap Hx::process(int pid) const {
     if (const char *home = std::getenv("HOME"); home && cwd.startsWith(home))
         cwd = "~" + cwd.mid(int(std::strlen(home)));
     auto reason = a.protectedReason(pid);
-    return QVariantMap{{"pid", pid},
-                       {"title", attr.rule ? q(attr.rule->title) : q(p.info.exeName())},
-                       {"exe", q(p.info.exeName())},
-                       {"hints", QStringList{q(attr.source.name), q(p.info.exeName())}},
-                       {"source", q(attr.source.display())},
-                       {"workspace", q(attr.workspace.display())},
-                       {"workspacePath", attr.workspace.project ? q(*attr.workspace.project) : QString()},
-                       {"mem", q(hx::format::bytes(p.info.rssBytes)) + " + 交换 " + q(hx::format::bytes(p.info.swapBytes))},
-                       {"cpu", q(hx::format::cores(hx::procs::cpuOf(a, pid)))},
-                       {"run", runText(p.ageSecs)},
-                       {"cwd", cwd},
-                       {"ports", ports},
-                       {"cmdline", q(p.info.commandLine())},
-                       {"safety", attr.rule ? q(hx::rules::key(attr.rule->safety)) : QString()},
-                       {"safetyLabel", attr.rule ? q(hx::rules::label(attr.rule->safety)) : QString()},
-                       {"advice", attr.rule ? q(attr.rule->advice)
-                                            : QString("没有认出这个程序; 看命令行和目录判断它是不是你还在用的东西")},
-                       {"protected", q(reason)},
-                       {"summary", q(hx::views::explainSummary(a, pid))}};
+    return QVariantMap{
+        {"pid", pid},
+        {"title", attr.rule ? q(attr.rule->title) : q(p.info.exeName())},
+        {"exe", q(p.info.exeName())},
+        {"hints", QStringList{q(attr.source.name), q(p.info.exeName())}},
+        {"source", q(attr.source.display())},
+        {"workspace", q(attr.workspace.display())},
+        {"workspacePath", attr.workspace.project ? q(*attr.workspace.project) : QString()},
+        {"mem", q(hx::format::bytes(p.info.rssBytes)) + " + 交换 " + q(hx::format::bytes(p.info.swapBytes))},
+        {"cpu", q(hx::format::cores(hx::procs::cpuOf(a, pid)))},
+        {"run", runText(p.ageSecs)},
+        {"cwd", cwd},
+        {"ports", ports},
+        {"cmdline", q(p.info.commandLine())},
+        {"safety", attr.rule ? q(hx::rules::key(attr.rule->safety)) : QString()},
+        {"safetyLabel", attr.rule ? q(hx::rules::label(attr.rule->safety)) : QString()},
+        {"advice",
+         attr.rule ? q(attr.rule->advice) : QString("没有认出这个程序; 看命令行和目录判断它是不是你还在用的东西")},
+        {"protected", q(reason)},
+        {"summary", q(hx::views::explainSummary(a, pid))}};
 }
 
 QVariantMap Hx::endPlan(const QVariantList &pids) const {
@@ -406,7 +419,10 @@ void Hx::endPids(const QVariantList &pids) {
             if (r.ok())
                 emit toast(QString("结束了 %1 个进程").arg(done));
             else {
-                emit toast(QString("结束了 %1 个, %2 个结束不了: %3").arg(done).arg(r.failed.size()).arg(q(r.failed[0].second)));
+                emit toast(QString("结束了 %1 个, %2 个结束不了: %3")
+                               .arg(done)
+                               .arg(r.failed.size())
+                               .arg(q(r.failed[0].second)));
                 flash("alert", "有进程结束不了", 30);
             }
             std::lock_guard lk(mu_);
