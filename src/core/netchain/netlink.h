@@ -14,4 +14,7 @@ bool dumpRouteRules(QList<RouteRule> &out, QString *error = nullptr);
 // Routing tables whose default route leaves through interface `ifindex`.
 QList<quint32> defaultRouteTablesVia(int ifindex);
 
+// Every default route in every table, IPv4 and IPv6, with its gateway and metric.
+QList<DefaultRoute> dumpDefaultRoutes();
+
 } // namespace hx::netchain

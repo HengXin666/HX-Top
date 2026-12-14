@@ -54,7 +54,10 @@ constexpr Command kCommands[] = {
      "  update [--check]               check GitHub for a newer AppImage (--check) or install it in place", runUpdate},
     {"version", "  version                        HX-Top version and what machine it runs on", runVersion},
     {"net", "  net chains [--pid N] [--interval-ms N]\n"
-            "                                 per-process proxy chains, proxy-over-proxy, storms, retrans", netchain::runNetCli},
+            "                                 per-process proxy chains, proxy-over-proxy, storms, retrans\n"
+            "  net topology [--interval-ms N] interfaces, proxies, programs, gateway as a graph: link state and rates",
+     netchain::runNetCli},
+    {"network", "  network topology               same as net topology", netchain::runNetCli},
 };
 
 } // namespace

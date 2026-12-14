@@ -52,6 +52,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.3" date="2026-12-14">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.3</url>
+      <description translate="no">
+        <p>The network page has a new topology tab: a live node graph seen from the network interfaces, from programs through local proxies and the TUN to the interfaces, the gateway and the internet. Every wire shows whether its link is up and how many bytes per second flow on it; proxy over proxy and loops are drawn in the warning colour. Also hx-top --json net topology.</p>
+      </description>
+    </release>
     <release version="0.3.2" date="2026-12-14">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.2</url>
       <description translate="no">

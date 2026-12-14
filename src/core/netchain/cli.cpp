@@ -2,8 +2,10 @@
 
 #include "analyze.h"
 #include "json.h"
+#include "netlink.h"
 #include "nics.h"
 #include "sampler.h"
+#include "topology.h"
 
 #include <QFile>
 #include <QJsonDocument>
@@ -25,8 +27,9 @@ std::string optString(hx::cli::Args args, std::string_view name) {
 } // namespace
 
 int runNetCli(hx::cli::Args args, bool) {
-    if (args.empty() || args[0] != "chains")
-        throw hx::cli::UsageError("net needs a subcommand: chains");
+    if (args.empty() || (args[0] != "chains" && args[0] != "topology"))
+        throw hx::cli::UsageError("net needs a subcommand: chains or topology");
+    const bool topology = args[0] == "topology";
     const hx::cli::Args rest = args.subspan(1);
     const int pid = int(hx::cli::opt(rest, "--pid", 0));
     const int intervalMs = int(std::clamp(hx::cli::opt(rest, "--interval-ms", 1000), 100LL, 10000LL));
@@ -59,6 +62,9 @@ int runNetCli(hx::cli::Args args, bool) {
             f.write(QJsonDocument(snapshotToJson(snap)).toJson(QJsonDocument::Compact));
     }
     Report r = analyze(snap);
+    if (topology)
+        return hx::cli::print(
+            topologyJson(buildTopology(snap, r, nics, snapIn.isEmpty() ? dumpDefaultRoutes() : QList<DefaultRoute>{})));
     if (pid)
         r = filterPid(r, pid);
     return hx::cli::print(reportJson(r, nics));
