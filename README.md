@@ -41,7 +41,7 @@ HX-Top 是一个独立的 Linux 任务管理器 (C++20 + Qt 6 / QML), 除了处�
 
 同样的数据也有 JSON 命令行, Agent 不用开界面就能查 "这个端口是谁占的", "我起的东西还剩哪些没关"
 
-<p align="center"><img src="docs/screenshots/ui-v7/overview-dark.jpg" alt="总览: 看板娘说现在怎么样, 处理器和显卡曲线, 内存交换显卡磁盘温度网络, 需要处理, 占用最多" width="88%"></p>
+<p align="center"><img src="docs/screenshots/v0.3/overview-dark.jpg" alt="总览: 看板娘说现在怎么样, 处理器和显卡曲线, 内存交换显卡磁盘温度网络, 需要处理, 占用最多" width="88%"></p>
 <p align="center"><sub>总览 (默认首页): 看板娘的表情跟着最糟的状态走, 下面是实时曲线, 需要处理的问题和占用最多的来源</sub></p>
 
 ## 截图
@@ -50,40 +50,48 @@ HX-Top 是一个独立的 Linux 任务管理器 (C++20 + Qt 6 / QML), 除了处�
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/ui-v7/processes-dark.jpg" alt="进程: 按来源分组的树和详情"></td>
-    <td width="50%"><img src="docs/screenshots/ui-v7/problems-dark.jpg" alt="问题清单: 闲置占内存, 重复运行, 一直很忙, 反复崩溃"></td>
+    <td width="50%"><img src="docs/screenshots/v0.3/processes-dark.jpg" alt="进程: 按来源分组的树"></td>
+    <td width="50%"><img src="docs/screenshots/v0.3/problems-dark.jpg" alt="问题清单: 闲置占内存, 重复运行, 一直很忙, 反复崩溃"></td>
   </tr>
   <tr>
-    <td align="center"><sub>进程: 按来源, 按应用或平铺, 搜索也认端口, 右侧详情</sub></td>
+    <td align="center"><sub>进程: 按来源, 按应用或平铺, 搜索也认端口, 点一行看详情</sub></td>
     <td align="center"><sub>问题清单: 每条写明来源, 工作区, 占用和建议</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/ui-v7/storage-dark.jpg" alt="存储: 文件系统用量, 扫描, 可清理项"></td>
-    <td width="50%"><img src="docs/screenshots/ui-v7/overview-light.jpg" alt="总览, 浅色"></td>
+    <td width="50%"><img src="docs/screenshots/v0.3/storage-health-dark.jpg" alt="存储 → 健康: SMART 读数和判定"></td>
+    <td width="50%"><img src="docs/screenshots/v0.3/storage-map-dark.jpg" alt="存储 → 空间地图: 旭日图和排行"></td>
   </tr>
   <tr>
-    <td align="center"><sub>存储: 每个文件系统的用量, 扫描后按规则列出可清理项</sub></td>
+    <td align="center"><sub>存储 → 健康: UDisks2 读 SMART, 不要 root, 白话写明有没有问题</sub></td>
+    <td align="center"><sub>存储 → 空间地图: 旭日图, 点目录进入, 右边按大小排行</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/v0.3/network-chains-dark.jpg" alt="网络 → 链路: 每个程序经过哪些代理到哪"></td>
+    <td width="50%"><img src="docs/screenshots/v0.3/overview-light.jpg" alt="总览, 浅色"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>网络 → 链路: 程序 → 代理 → TUN → 节点, 代理套代理和重传直接点名</sub></td>
     <td align="center"><sub>总览, 浅色</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/ui-v7/kill-dark.jpg" alt="结束确认: 列出名字, pid 和大小"></td>
-    <td width="50%"><img src="docs/screenshots/ui-v7/update-available-dark.jpg" alt="有新版本: AppImage 自己更新"></td>
+    <td width="50%"><img src="docs/screenshots/v0.3/kill-dark.jpg" alt="结束确认: 列出名字, pid 和大小"></td>
+    <td width="50%"><img src="docs/screenshots/v0.3/update-available-dark.jpg" alt="有新版本: AppImage 自己更新"></td>
   </tr>
   <tr>
     <td align="center"><sub>结束前确认: 名字, pid, 大小; 受保护的进程写明不会结束</sub></td>
     <td align="center"><sub>AppImage 自己更新: 下载, 校验, 替换, 重启</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/ui-v7/gpu-dark.jpg" alt="显卡: 使用率曲线, 显存, 温度, 功耗"></td>
-    <td width="50%"><img src="docs/screenshots/ui-v7/origins-dark.jpg" alt="来源: 按 Agent, 编辑器, 终端, 应用, 容器归组"></td>
+    <td width="50%"><img src="docs/screenshots/v0.3/cpu-dark.jpg" alt="处理器: 在忙的核, 频率, 温度, 最忙的进程"></td>
+    <td width="50%"><img src="docs/screenshots/v0.3/origins-dark.jpg" alt="来源: 按 Agent, 编辑器, 终端, 应用, 容器归组"></td>
   </tr>
   <tr>
-    <td align="center"><sub>设备页: 多块设备在页头切换</sub></td>
+    <td align="center"><sub>设备页: 处理器, 内存, 显卡, 磁盘, 网卡, 电池</sub></td>
     <td align="center"><sub>来源: 按 Agent, 编辑器, 终端, 应用, 容器, 系统服务归组</sub></td>
   </tr>
 </table>
 
-截图在私有的无头 KWin 里拍, 1440×900, DPI 96; 每一页和每个对话框见 [docs/screenshots/ui-v7](docs/screenshots/ui-v7)
+截图在私有的无头 KWin 里拍, 2560×1600 的屏, 缩放 1.6; 全部截图 (含磁盘与清理, 显卡, 缩放 1.0) 见 [docs/screenshots/v0.3](docs/screenshots/v0.3)
 
 ## 功能
 
@@ -110,18 +118,26 @@ HX-Top 是一个独立的 Linux 任务管理器 (C++20 + Qt 6 / QML), 除了处�
 - 工作目录归到 git 仓库或 Agent 工作树; 列出监听端口; 按来源合计内存加交换
 - 整组结束: 先 SIGTERM, 宽限期后仍在的再 SIGKILL; 来源本身, 桌面组件和其他用户的进程不动
 
-**存储**
+**存储** (健康, 空间地图, 磁盘与清理)
 
+- 健康: 打开页面或点按钮时经 UDisks2 读 SMART (不要 root), 写明温度, 寿命, 备用块, 累计读写, 异常断电和介质错误, 白话判定; 需要更全的读数时才用 `pkexec smartctl`
+- 空间地图: 不跨文件系统的并行扫描, 旭日图或方块图, 点目录进入, 右侧按大小排行
 - 每个真实文件系统一条用量条, 超过 90% 标红
 - 点「扫描」才统计: 并行遍历, 不跨文件系统, 按实际占用块计, 硬链接只算一次, 离开页面就停并释放结果
 - 按大小下钻, 在文件管理器打开, 复制路径
 - 「可清理」按规则表列出包缓存 (uv, pnpm, npm, cargo ...), `node_modules`, 旧构建产物, 已合并的 Agent 工作树, 回收站等, 每项写明风险和会不会自动重新生成
 - 清理前列出每个路径, 默认移到回收站; 每次删除记在 `~/.local/state/hx-top/clean.log`
 
-**侧边栏与上游页面**
+**网络**
+
+- 链路: 每个程序的连接经过哪些代理, TUN 和节点到达目标; 代理套代理, 连接风暴, 重传偏多直接写成一句话
+- 读 mihomo / clash 的控制接口 (只读) 和 `sock_diag`, 只在页面显示时每 2 秒刷新
+- 网卡: 每块网卡的上下行曲线和累计流量
+
+**侧边栏与设备页**
 
 - 每个设备卡片显示实时数值: 处理器型号, 占用, 频率, 温度; 内存和交换; 显卡占用, 显存, 温度; 磁盘已用和读写; 网卡上下行
-- Resources 原有的应用, 进程, 处理器, 内存, 显卡, NPU, 磁盘, 网络, 电池页面都保留
+- 处理器, 内存, 显卡, 磁盘, 网络, 电池各有一页: 曲线, 数值和驱动给出的信息
 
 ## 给 Agent 的命令行
 
@@ -136,6 +152,9 @@ hx-top --json storage df                     # 真实文件系统的总量, 已�
 hx-top --json storage scan <path> [--depth N] [--top N]   # 目录占用, 最大的文件
 hx-top --json storage suggest [<path>]       # 可清理的项, 风险, 会不会自动重新生成
 hx-top storage clean <id...> [--yes] [--permanent]
+hx-top --json storage health [--no-refresh]  # 每块硬盘的 SMART 读数和判定
+hx-top --json storage map [PATH] [--top N]   # PATH 下最大的目录 (默认 /home)
+hx-top --json net chains [--pid N]           # 每个程序的代理链路, 代理套代理, 风暴, 重传
 ```
 
 一个典型的流程: 先看问题, 再按分组结束
@@ -219,9 +238,11 @@ CMake 以 `/usr` 为前缀装进 AppDir, linuxdeploy 和 linuxdeploy-plugin-qt �
 
 **第一期** (已完成): 问题清单, 来源归属, 白话规则, JSON 命令行, 界面改版, 存储页与清理建议, 侧边栏实时数值, AppImage 脚本
 
+**v0.3** (已完成): C++20 + Qt 6 / QML 重写, 硬盘健康, 空间地图, 网络链路
+
 **第二期**:
 
-- 每个进程的网络流量: 先用 `sock_diag` 关联套接字, 需要精确字节数时再考虑 eBPF
+- 每个进程的网络字节数: 链路页已用 `sock_diag` 关联套接字, 需要精确字节数时再考虑 eBPF
 - 线程视图
 - 每块磁盘按进程的读写
 - NVIDIA 每个进程的显存占用

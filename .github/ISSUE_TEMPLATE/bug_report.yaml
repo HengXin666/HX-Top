@@ -58,7 +58,7 @@ body:
       description: |
         Please provide information about your environment if you were not able to include debug logs as described above.
       placeholder: |
-        HX-Top version: 0.3.0 (you can find this in the 'About' dialog)
+        HX-Top version: 0.3.1 (you can find this in the 'About' dialog)
         Package type: Flatpak
         Operating system: Ubuntu 22.04
         Hardware info: Intel i7-7700k, Nvidia GTX 1080, …
