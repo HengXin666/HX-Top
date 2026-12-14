@@ -1,6 +1,7 @@
-// 网络: 网卡 (the device page) and 链路 (which program reaches which host through which proxy,
-// with plain explanations of what is wrong on top). Data: NetChainService, same JSON as
-// `hx-top --json net chains`; it gathers only while this page is shown.
+// 网络: 链路 (which program reaches which host through which proxy, with plain explanations of what is
+// wrong on top), 拓扑 (the same seen from the interfaces, live) and 网卡 (the device page).
+// Data: NetChainService (`hx-top --json net chains`) while 链路 or 网卡 is shown, NetTopologyService
+// (`hx-top --json net topology`) while 拓扑 is shown.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -10,11 +11,11 @@ Item {
     id: page
     property var entry
     property bool shown
-    property string tab: "chains"
+    property string tab: AppInfo.demo("network") || "chains" // HX_TOP_NETWORK_DEMO=topology opens 拓扑
     property bool allWarnings: false
     readonly property var d: svc.data || ({})
 
-    NetChainService { id: svc; active: page.shown }
+    NetChainService { id: svc; active: page.shown && page.tab !== "topology" }
 
     function rate(bps) {
         if (bps === undefined || bps === null) return "–"
@@ -47,14 +48,17 @@ Item {
         PageHeader {
             Layout.fillWidth: true
             entry: page.entry
-            subtitle: d.totalSockets === undefined ? "正在读取连接…"
+            subtitle: page.tab === "topology"
+                ? (topo.item && topo.item.nodeCount ? topo.item.nodeCount + " 个节点 · " + topo.item.edgeCount + " 条连线 · "
+                   + (topo.item.d.totalSockets || 0) + " 条连接 · 每 1 秒刷新" : "正在读取网卡和连接…")
+                : d.totalSockets === undefined ? "正在读取连接…"
                 : d.totalSockets + " 条连接 · " + (d.proxies ? d.proxies.length : 0) + " 个代理核心 · 每 2 秒刷新"
         }
 
         Row {
             spacing: 4
             Repeater {
-                model: [{ key: "chains", label: "链路" }, { key: "nics", label: "网卡" }]
+                model: [{ key: "chains", label: "链路" }, { key: "topology", label: "拓扑" }, { key: "nics", label: "网卡" }]
                 delegate: Item {
                     required property var modelData
                     width: tabText.implicitWidth + 24
@@ -293,6 +297,16 @@ Item {
                 }
                 Item { implicitHeight: 8 }
             }
+        }
+
+        // ---- 拓扑 ----
+        Loader {
+            id: topo
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            active: page.tab === "topology"
+            visible: active
+            sourceComponent: TopologyView { live: page.shown && page.tab === "topology" }
         }
 
         // ---- 网卡 ---- the device page's interfaces, charts and facts, without its own header

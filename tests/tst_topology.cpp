@@ -45,6 +45,7 @@ QList<Nic> machineNics() {
             nic(QStringLiteral("Mihomo"), QStringLiteral("tun"), 31, true, 5000, 2000),
             nic(QStringLiteral("docker0"), QStringLiteral("bridge"), 7, false, 0, 0, {QStringLiteral("172.17.0.1/16")}),
             nic(QStringLiteral("veth1"), QStringLiteral("virtual"), 8, true, 0, 0, {}, QStringLiteral("docker0")),
+            nic(QStringLiteral("virbr0"), QStringLiteral("bridge"), 9, false, 0, 0),
             nic(QStringLiteral("lo"), QStringLiteral("loopback"), 1, false, 800, 800, {QStringLiteral("127.0.0.1/8")})};
 }
 
@@ -136,13 +137,16 @@ private slots:
         QVERIFY(cable);
         QVERIFY(!cable->up);
         QCOMPARE(cable->state, QStringLiteral("无载波"));
-        // Down bridges fold into one node; their ports never become nodes.
+        // Docker's bridges share one node; bridge ports never become nodes.
         QVERIFY(!nodeById(t, QStringLiteral("if:docker0")));
         QVERIFY(!nodeById(t, QStringLiteral("if:veth1")));
-        const TopoNode *idle = nodeById(t, QStringLiteral("if:idle-bridges"));
+        const TopoNode *idle = nodeById(t, QStringLiteral("if:docker"));
         QVERIFY(idle && !idle->up);
         const TopoEdge *fwd = edgeOf(t, idle->id, QStringLiteral("if:wlo1"));
         QVERIFY(fwd && !fwd->up);
+        // Other bridges without a link fold into one idle node.
+        QVERIFY(!nodeById(t, QStringLiteral("if:virbr0")));
+        QVERIFY(nodeById(t, QStringLiteral("if:idle-bridges")));
         // A program talking to a proxy port: a live wire with the kernel's byte rate.
         const TopoNode *botark = nodeByLabel(t, QStringLiteral("botark"));
         const TopoEdge *toVerge = edgeOf(t, botark->id, nodeByLabel(t, QStringLiteral("Verge mihomo"))->id);
@@ -153,13 +157,18 @@ private slots:
 
     void programsFoldPastTheLimit() {
         TopoLimits lim;
-        lim.programs = 1;
+        lim.programs = 0;
         const Topology t = machine(lim);
-        QCOMPARE(t.programsShown, 1);
+        QCOMPARE(t.programsShown, 0);
         QVERIFY(t.programsTotal > 1);
         const TopoNode *others = nodeById(t, QStringLiteral("others"));
         QVERIFY(others);
-        QCOMPARE(others->label, QStringLiteral("其他 %1 个程序").arg(t.programsTotal - 1));
+        QCOMPARE(others->label, QStringLiteral("其他 %1 个程序").arg(t.programsTotal));
+        // Its wires are the folded programs' wires.
+        bool wired = false;
+        for (const TopoEdge &e : t.edges)
+            wired = wired || e.from == others->id;
+        QVERIFY(wired);
     }
 
     void jsonIsAGraph() {

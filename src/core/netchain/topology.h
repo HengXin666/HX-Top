@@ -64,7 +64,7 @@ struct Topology {
 };
 
 struct TopoLimits {
-    int programs = 12; // programs beyond this fold into one node
+    int programs = 10; // programs beyond this fold into one node
     int ports = 6;     // listening ports listed per proxy
 };
 

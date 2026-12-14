@@ -117,11 +117,27 @@ private:
         add(inet);
         QStringList idle;
         double idleRate = -1;
+        // Docker makes one bridge per network: they share one node.
+        QStringList dockerUsed, dockerIdle;
+        double dockerRx = -1, dockerTx = -1;
         for (const Nic &n : nics_) {
             if (!n.master.isEmpty())
                 continue; // a bridge port: counted on its bridge
             const bool linkUp = n.up && (n.carrier || n.kind == QLatin1String("loopback"));
             const bool physical = n.kind == QLatin1String("wifi") || n.kind == QLatin1String("ethernet");
+            if (n.kind == QLatin1String("bridge") &&
+                (n.name.startsWith(QLatin1String("br-")) || n.name == QLatin1String("docker0"))) {
+                if (linkUp) {
+                    dockerUsed << QStringLiteral("%1 %2 · %3 个端口")
+                                      .arg(n.name, n.addrs.isEmpty() ? QString() : n.addrs.first())
+                                      .arg(n.ports);
+                    dockerRx = sumRate(dockerRx, n.rxBps);
+                    dockerTx = sumRate(dockerTx, n.txBps);
+                } else {
+                    dockerIdle << n.name;
+                }
+                continue;
+            }
             if (n.kind == QLatin1String("bridge") && !linkUp) {
                 idle << n.name;
                 idleRate = sumRate(idleRate, sumRate(n.rxBps, n.txBps));
@@ -197,6 +213,18 @@ private:
                                                               : QStringLiteral("TUN");
                 add(v);
             }
+        if (!dockerUsed.isEmpty() || !dockerIdle.isEmpty()) {
+            TopoNode v{ifId(QStringLiteral("docker")), QStringLiteral("bridge"), QStringLiteral("Docker 网桥")};
+            v.up = !dockerUsed.isEmpty();
+            v.sub = QStringLiteral("%1 个在用 · %2 个空闲").arg(dockerUsed.size()).arg(dockerIdle.size());
+            v.rxBps = dockerRx;
+            v.txBps = dockerTx;
+            v.detail << dockerUsed.mid(0, 8);
+            if (!dockerIdle.isEmpty())
+                v.detail << QStringLiteral("无容器: ") + dockerIdle.mid(0, 6).join(QStringLiteral(", ")) +
+                                (dockerIdle.size() > 6 ? QStringLiteral(" …") : QString());
+            add(v);
+        }
         if (!idle.isEmpty()) {
             TopoNode v{ifId(QStringLiteral("idle-bridges")), QStringLiteral("bridge"),
                        QStringLiteral("空闲网桥 ×%1").arg(idle.size())};
@@ -300,7 +328,7 @@ private:
         int folded = 0;
         for (const ProcGroup *g : std::as_const(named)) {
             const QString id = QStringLiteral("prog:") + g->key;
-            if (t_.programsShown >= lim_.programs) {
+            if (t_.programsShown >= lim_.programs && named.size() > lim_.programs + 1) {
                 if (!has(QStringLiteral("others")))
                     add({QStringLiteral("others"), QStringLiteral("others"), QString()});
                 TopoNode &o = node(QStringLiteral("others"));
@@ -353,8 +381,13 @@ private:
         if (h.kind == QLatin1String("proxy")) {
             edge(src, QStringLiteral("proxy:%1").arg(h.pid), QStringLiteral("proxy"), bps, c.conns);
         } else if (h.kind == QLatin1String("local")) {
+            // Seen from the interfaces, a connection to a local service runs through lo.
             const QString svc = h.pid ? programKey(h.pid) : QString();
-            edge(src, has(svc) ? svc : ifId(QStringLiteral("lo")), QStringLiteral("local"), bps, c.conns);
+            if (has(svc) && svc.startsWith(QLatin1String("proxy:")))
+                edge(src, svc, QStringLiteral("proxy"), bps, c.conns);
+            else
+                edge(src, ifId(QStringLiteral("lo")), QStringLiteral("local"), bps, c.conns);
+            localServices_[h.label] += c.conns;
         } else if (h.kind == QLatin1String("tun")) {
             const QString tun = ifId(h.label.section(u' ', 1));
             // A proxy core whose outbound the TUN takes again: proxy over proxy (or the owner looping back).
@@ -406,6 +439,16 @@ private:
                  true, true);
             node(ifId(owner_->tunDevice)).warn = true;
         }
+        if (has(ifId(QStringLiteral("lo"))) && !localServices_.isEmpty()) {
+            QList<QPair<int, QString>> top;
+            for (auto it = localServices_.cbegin(); it != localServices_.cend(); ++it)
+                top.push_back({-it.value(), it.key()});
+            std::sort(top.begin(), top.end());
+            TopoNode &lo = node(ifId(QStringLiteral("lo")));
+            lo.detail << QStringLiteral("本机服务 (被连接数):");
+            for (const auto &x : top.mid(0, 8))
+                lo.detail << QStringLiteral("  %1 · %2").arg(x.second).arg(-x.first);
+        }
         // A wire into an interface whose link is down cannot carry anything.
         for (TopoEdge &e : t_.edges)
             if (isNetKind(node(e.to).kind) && !node(e.to).up && e.kind != QLatin1String("forward")) {
@@ -428,6 +471,7 @@ private:
     const DefaultRoute *uplinkRoute_ = nullptr;
     QSet<int> loopPids_;
     QSet<QString> egressDone_;
+    QHash<QString, int> localServices_; // "name :port" -> connections from programs
 };
 
 } // namespace

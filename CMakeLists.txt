@@ -65,6 +65,9 @@ qt_add_qml_module(hx-top
         qml/pages/storage/SpaceMapSection.qml
         qml/pages/storage/Sunburst.qml
         qml/pages/NetworkPage.qml
+        qml/pages/network/TopologyView.qml
+        qml/pages/network/TopoNode.qml
+        qml/pages/network/TopoWire.qml
     SOURCES
         src/app/AppInfo.cpp src/app/AppInfo.h
         src/app/DeviceViews.cpp
@@ -78,6 +81,7 @@ qt_add_qml_module(hx-top
         src/app/StorageHealthService.cpp src/app/StorageHealthService.h
         src/app/DiskMapModel.cpp src/app/DiskMapModel.h
         src/app/NetChainService.cpp src/app/NetChainService.h
+        src/app/NetTopologyService.cpp src/app/NetTopologyService.h
 )
 target_include_directories(hx-top PRIVATE src/app)
 target_link_libraries(hx-top PRIVATE hxcore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
