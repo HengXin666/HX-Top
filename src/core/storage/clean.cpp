@@ -20,7 +20,9 @@ namespace fs = std::filesystem;
 namespace hx::storage {
 namespace {
 
-std::string ioError(int e) { return std::string(std::strerror(e)) + " (os error " + std::to_string(e) + ")"; }
+std::string ioError(int e) {
+    return std::string(std::strerror(e)) + " (os error " + std::to_string(e) + ")";
+}
 
 // percent-encodes everything but unreserved characters and '/', as the trash spec asks
 std::string encodePath(const std::string &p) {
@@ -110,7 +112,9 @@ void writeLog(const Env &env, const Removed &r) {
 
 } // namespace
 
-std::string_view modeKey(Mode m) { return m == Mode::Trash ? "trash" : "permanent"; }
+std::string_view modeKey(Mode m) {
+    return m == Mode::Trash ? "trash" : "permanent";
+}
 
 std::optional<Env> Env::fromSystem() {
     auto h = storage::home();
@@ -144,7 +148,15 @@ void Report::write(json::Writer &w) const {
         for (const auto &[p, why] : *list)
             w.beginArray().value(format::lossy(p)).value(why).endArray();
     }
-    w.endArray().endObject();
+    w.endArray();
+    // only a cancelled run (the GUI) has these; the CLI never cancels, so its JSON is unchanged
+    if (cancelled) {
+        w.field("cancelled", true).key("skipped").beginArray();
+        for (const auto &p : skipped)
+            w.value(format::lossy(p));
+        w.endArray();
+    }
+    w.endObject();
 }
 
 std::string refusal(const std::string &path, Mode mode, const Suggestion &s, const Env &env) {
@@ -195,11 +207,33 @@ std::string localTime() {
     return buf;
 }
 
-Report clean(const std::vector<Suggestion> &items, Mode mode, const Env &env) {
+Report clean(const std::vector<Suggestion> &items, Mode mode, const Env &env, const CleanControl &control) {
     Report report;
+    CleanProgress pg;
+    pg.total = items.size();
+    for (const auto &s : items)
+        pg.bytesTotal += s.bytes;
+    auto tell = [&] {
+        if (control.onProgress)
+            control.onProgress(pg);
+    };
+    auto stopped = [&] { return control.cancel && control.cancel->load(); };
     for (const auto &s : items) {
+        if (!stopped()) {
+            pg.current = s.path;
+            tell();
+        }
+        // checked after the report too, so a stop pressed while it was shown holds this item back
+        if (stopped()) {
+            report.cancelled = true;
+            report.skipped.push_back(s.path);
+            continue;
+        }
+        pg.done += 1;
+        pg.bytesDone += s.bytes;
         if (auto why = refusal(s.path, mode, s, env); !why.empty()) {
             report.refused.emplace_back(s.path, why);
+            pg.problems += 1;
             continue;
         }
         std::optional<std::string> trashedAs;
@@ -222,12 +256,16 @@ Report clean(const std::vector<Suggestion> &items, Mode mode, const Env &env) {
         }
         if (!err.empty()) {
             report.failed.emplace_back(s.path, err);
+            pg.problems += 1;
             continue;
         }
         Removed r{s.path, s.bytes, mode, trashedAs};
         writeLog(env, r);
+        pg.freed += s.bytes;
         report.removed.push_back(std::move(r));
     }
+    pg.current.clear();
+    tell();
     return report;
 }
 
