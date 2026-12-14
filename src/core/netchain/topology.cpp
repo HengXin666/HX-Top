@@ -449,6 +449,17 @@ private:
             for (const auto &x : top.mid(0, 8))
                 lo.detail << QStringLiteral("  %1 · %2").arg(x.second).arg(-x.first);
         }
+        // A core whose API counters lag its sockets: show at least what leaves it.
+        for (TopoNode &n : t_.nodes) {
+            if (n.kind != QLatin1String("proxy"))
+                continue;
+            double out = -1;
+            for (const TopoEdge &e : std::as_const(t_.edges))
+                if (e.from == n.id)
+                    out = sumRate(out, e.bps);
+            if (out > n.rateBps)
+                n.rateBps = out;
+        }
         // A wire into an interface whose link is down cannot carry anything.
         for (TopoEdge &e : t_.edges)
             if (isNetKind(node(e.to).kind) && !node(e.to).up && e.kind != QLatin1String("forward")) {

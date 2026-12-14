@@ -366,8 +366,9 @@ Item {
                     return out.slice(0, 8)
                 }
                 visible: node !== null && g !== null && !pan.active
-                x: g ? Math.min(stage.width - width - 8, Math.max(8, view.panX + (g.x + g.w) * view.zoom + 10)) : 0
-                y: g ? Math.min(stage.height - height - 8, Math.max(8, view.panY + g.y * view.zoom)) : 0
+                // a fixed corner, so it never covers the node or its wires
+                x: stage.width - width - 12
+                y: 12
                 width: 300
                 height: tipCol.implicitHeight + 20
                 radius: Theme.radiusSm
