@@ -60,7 +60,8 @@ Item {
                 }
                 Text { anchors.centerIn: parent; visible: !Hx.hasAnalysis; text: "正在读进程…"; color: Theme.textFaint }
             }
-            ProcessDetail { Layout.preferredWidth: 330; Layout.fillHeight: true; pid: page.selectedPid }
+            // the detail column only takes room once a process is picked, so names are not cut short
+            ProcessDetail { visible: page.selectedPid > 0; Layout.preferredWidth: 330; Layout.fillHeight: true; pid: page.selectedPid }
         }
     }
 
