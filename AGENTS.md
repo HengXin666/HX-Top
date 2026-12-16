@@ -50,9 +50,8 @@ No emoji, glow or gradients; no stock-looking QtQuick Controls (only `Basic` sty
 No resident daemon; no subprocess polling; main-thread tick target < 4 ms; RSS/CPU are measured, not guessed. Background: 3x slower unfocused, 10x when hidden; hidden windows skip page updates. Charts redraw only while mapped; lists rebuild only when their keys change or every 5 to 15 s.
 
 ## Testing headless
-Never open windows on the real desktop. Use a private nested KWin:
-`kwin_wayland --virtual --no-lockscreen --width 1440 --height 900 --socket hxtop-wl` inside `dbus-run-session`, then run hx-top with `WAYLAND_DISPLAY=hxtop-wl`.
-Screenshots: `spectacle -b -n -f -o out.png` inside that session; `HX_TOP_PAGE=<id>` opens a page. Use the real ~/.config; check scale 1.6 and 1.0. Kill only the nested fcitx5 that the session started.
+Never open windows on the real desktop. Run everything through `tools/headless-kwin.sh [--size 1440x900] [--scale 1.6] -- <command>`: a private nested KWin (`--socket hxtop-wl`, own `XDG_RUNTIME_DIR`, D-Bus and KWin config), `WAYLAND_DISPLAY` set for the command, one run at a time, nice 19, and the whole process group killed when the command ends. Do not hand-roll `kwin_wayland --virtual` with `kill $KW`: the virtual KWin can survive SIGTERM, and every leaked one (with its dbus-daemon and portal) makes the real desktop stutter (#44).
+Screenshots: `tools/headless-kwin.sh -- sh -c 'HX_TOP_PAGE=<id> hx-top & sleep 9; spectacle -b -n -f -o out.png'`. The app uses the real ~/.config; check scale 1.6 and 1.0. The nested fcitx5 dies with the run; the owner's is never touched.
 Unit tests: `ctest --test-dir <build>`.
 
 ## Styling
