@@ -3,9 +3,13 @@
 
 #include "types.h"
 
+#include <QDir>
 #include <QElapsedTimer>
 
 namespace hx::netchain {
+
+// wifi | ethernet | tun | bridge | wireguard | virtual | loopback, from the device's sysfs directory.
+QString ifaceKind(const QDir &dev, const QString &name);
 
 class NicSampler {
 public:

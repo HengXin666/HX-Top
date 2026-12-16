@@ -1,4 +1,4 @@
-#include "mihomo.h"
+#include "proxyapi.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -43,9 +43,12 @@ QString configPathOf(const Proc &p) {
 // Top-level scalar keys of a YAML or JSON config. Enough for controller/ports/tun.
 QHash<QString, QString> readConfigKeys(const QString &path, bool &readable) {
     QHash<QString, QString> out;
+    readable = false;
+    if (path.isEmpty())
+        return out;
     QFile f(path);
     readable = f.open(QIODevice::ReadOnly);
-    if (!readable)
+    if (!readable || f.size() > (4 << 20))
         return out;
     const QByteArray data = f.readAll();
     if (path.endsWith(QLatin1String(".json"))) {
@@ -92,20 +95,6 @@ QHash<QString, QString> readConfigKeys(const QString &path, bool &readable) {
     return out;
 }
 
-QString displayName(const Proc &p) {
-    const QString exe = p.exe.isEmpty() ? (p.cmdline.isEmpty() ? QString() : p.cmdline.first()) : p.exe;
-    const QString lower = exe.toLower() + u' ' + p.cmdline.join(u' ').toLower();
-    if (p.comm == QLatin1String("verge-mihomo") || lower.contains(QLatin1String("clash-verge")))
-        return QStringLiteral("Verge mihomo");
-    if (lower.contains(QLatin1String("botark")))
-        return QStringLiteral("BotArk mihomo");
-    if (lower.contains(QLatin1String("hx-pxy")))
-        return QStringLiteral("hx-pxy mihomo");
-    if (lower.contains(QLatin1String("node-maint-probe")))
-        return QStringLiteral("probe mihomo");
-    return p.comm.isEmpty() ? QStringLiteral("mihomo") : p.comm;
-}
-
 bool httpOver(QIODevice &dev, const QByteArray &req, QByteArray &body, QString *error, int timeoutMs,
               const std::function<bool(int)> &waitRead) {
     dev.write(req);
@@ -134,14 +123,7 @@ bool httpOver(QIODevice &dev, const QByteArray &req, QByteArray &body, QString *
 
 } // namespace
 
-bool isMihomoProc(const Proc &p) {
-    const QString base = QFileInfo(p.exe.isEmpty() && !p.cmdline.isEmpty() ? p.cmdline.first() : p.exe).fileName();
-    static const QRegularExpression re(
-        QStringLiteral("^(verge-mihomo|mihomo(-.*)?|clash(-meta|-premium)?|clash-verge-mihomo.*)$"));
-    return re.match(base).hasMatch() || re.match(p.comm).hasMatch();
-}
-
-QString mihomoSecret(const Proc &p) {
+QString apiSecret(const Proc &p) {
     QString s = argAfter(p.cmdline, {QStringLiteral("-secret"), QStringLiteral("--secret")});
     if (!s.isEmpty())
         return s;
@@ -149,21 +131,10 @@ QString mihomoSecret(const Proc &p) {
     return readConfigKeys(configPathOf(p), readable).value(QStringLiteral("secret"));
 }
 
-MihomoInstance describeMihomo(const Proc &p) {
-    MihomoInstance m;
-    m.pid = p.pid;
-    m.name = displayName(p);
-    m.configPath = configPathOf(p);
+QStringList apiCandidates(const Proc &p) {
+    QStringList out;
     bool readable = false;
-    const auto cfg = readConfigKeys(m.configPath, readable);
-    if (!readable && !m.configPath.isEmpty())
-        m.apiError = QStringLiteral("config not readable");
-    m.mode = cfg.value(QStringLiteral("mode"));
-    m.tunEnabled = cfg.value(QStringLiteral("tun.enable")) == QLatin1String("true");
-    m.tunDevice = cfg.value(QStringLiteral("tun.device"));
-    m.tunAutoRoute = cfg.value(QStringLiteral("tun.auto-route")) == QLatin1String("true");
-    m.routingMark = cfg.value(QStringLiteral("routing-mark")).toUInt();
-    m.interfaceName = cfg.value(QStringLiteral("interface-name"));
+    const auto cfg = readConfigKeys(configPathOf(p), readable);
     QString unixCtl = argAfter(p.cmdline, {QStringLiteral("-ext-ctl-unix"), QStringLiteral("--ext-ctl-unix")});
     QString httpCtl = argAfter(p.cmdline, {QStringLiteral("-ext-ctl"), QStringLiteral("--ext-ctl")});
     if (unixCtl.isEmpty())
@@ -171,30 +142,24 @@ MihomoInstance describeMihomo(const Proc &p) {
     if (httpCtl.isEmpty())
         httpCtl = cfg.value(QStringLiteral("external-controller"));
     if (!unixCtl.isEmpty()) {
-        if (QFileInfo(unixCtl).isDir()) {
-            // Verge passes the directory; the socket inside is named after the core.
-            const QStringList socks = QDir(unixCtl).entryList({QStringLiteral("*.sock")}, QDir::System | QDir::Files);
-            if (!socks.isEmpty())
-                unixCtl += u'/' + socks.first();
-        }
-        m.controller = QStringLiteral("unix:") + unixCtl;
-    } else if (!httpCtl.isEmpty()) {
+        if (QFileInfo(unixCtl).isDir())
+            for (const QString &f : QDir(unixCtl).entryList(QDir::System | QDir::Files))
+                out << QStringLiteral("unix:") + unixCtl + u'/' + f;
+        else
+            out << QStringLiteral("unix:") + unixCtl;
+    }
+    if (!httpCtl.isEmpty()) {
         if (httpCtl.startsWith(u':'))
             httpCtl.prepend(QStringLiteral("127.0.0.1"));
         httpCtl.replace(QStringLiteral("0.0.0.0:"), QStringLiteral("127.0.0.1:"));
-        m.controller = QStringLiteral("http://") + httpCtl;
+        out << QStringLiteral("http://") + httpCtl;
     }
-    for (const char *key : {"port", "socks-port", "mixed-port", "redir-port", "tproxy-port"}) {
-        quint16 port = cfg.value(QLatin1String(key)).toUShort();
-        if (port && !m.listenPorts.contains(port))
-            m.listenPorts.push_back(port);
-    }
-    return m;
+    return out;
 }
 
-bool mihomoGet(const QString &controller, const QString &secret, const QString &path, QByteArray &body, QString *error,
-               int timeoutMs) {
-    QByteArray req = "GET " + path.toUtf8() + " HTTP/1.0\r\nHost: mihomo\r\nAccept: application/json\r\n";
+bool apiGet(const QString &controller, const QString &secret, const QString &path, QByteArray &body, QString *error,
+            int timeoutMs) {
+    QByteArray req = "GET " + path.toUtf8() + " HTTP/1.0\r\nHost: localhost\r\nAccept: application/json\r\n";
     if (!secret.isEmpty())
         req += "Authorization: Bearer " + secret.toUtf8() + "\r\n";
     req += "\r\n";
@@ -212,7 +177,12 @@ bool mihomoGet(const QString &controller, const QString &secret, const QString &
     }
     const QUrl url(controller);
     QTcpSocket s;
-    s.connectToHost(url.host(), quint16(url.port(9090)));
+    if (url.port() <= 0) {
+        if (error)
+            *error = QStringLiteral("no port");
+        return false;
+    }
+    s.connectToHost(url.host(), quint16(url.port()));
     if (!s.waitForConnected(timeoutMs)) {
         if (error)
             *error = s.errorString();
@@ -223,7 +193,7 @@ bool mihomoGet(const QString &controller, const QString &secret, const QString &
     });
 }
 
-void parseMihomoConfigs(const QByteArray &json, MihomoInstance &m) {
+void parseApiConfigs(const QByteArray &json, ProxyApi &m) {
     const QJsonObject o = QJsonDocument::fromJson(json).object();
     if (o.isEmpty())
         return;
@@ -231,17 +201,9 @@ void parseMihomoConfigs(const QByteArray &json, MihomoInstance &m) {
     const QJsonObject tun = o.value(QLatin1String("tun")).toObject();
     m.tunEnabled = tun.value(QLatin1String("enable")).toBool();
     m.tunDevice = tun.value(QLatin1String("device")).toString();
-    m.tunAutoRoute = tun.value(QLatin1String("auto-route")).toBool();
-    m.routingMark = quint32(o.value(QLatin1String("routing-mark")).toInteger());
-    m.interfaceName = o.value(QLatin1String("interface-name")).toString();
-    for (const char *key : {"port", "socks-port", "mixed-port", "redir-port", "tproxy-port"}) {
-        quint16 port = quint16(o.value(QLatin1String(key)).toInt());
-        if (port && !m.listenPorts.contains(port))
-            m.listenPorts.push_back(port);
-    }
 }
 
-void parseMihomoConnections(const QByteArray &json, MihomoInstance &m) {
+void parseApiConnections(const QByteArray &json, ProxyApi &m) {
     const QJsonObject o = QJsonDocument::fromJson(json).object();
     m.upTotal = quint64(o.value(QLatin1String("uploadTotal")).toDouble());
     m.downTotal = quint64(o.value(QLatin1String("downloadTotal")).toDouble());
@@ -249,7 +211,7 @@ void parseMihomoConnections(const QByteArray &json, MihomoInstance &m) {
     for (const QJsonValue &v : o.value(QLatin1String("connections")).toArray()) {
         const QJsonObject c = v.toObject();
         const QJsonObject md = c.value(QLatin1String("metadata")).toObject();
-        MihomoConn k;
+        ApiConn k;
         k.network = md.value(QLatin1String("network")).toString();
         k.inbound = md.value(QLatin1String("inboundName")).toString();
         k.process = md.value(QLatin1String("process")).toString();
@@ -272,39 +234,23 @@ void parseMihomoConnections(const QByteArray &json, MihomoInstance &m) {
     }
 }
 
-void parseMihomoRules(const QByteArray &json, MihomoInstance &m) {
-    const QJsonArray rules = QJsonDocument::fromJson(json).object().value(QLatin1String("rules")).toArray();
-    m.ruleCount = int(rules.size());
-    m.rules.clear();
-    // Only process rules are kept: they decide whether a proxy core is exempt.
-    for (const QJsonValue &v : rules) {
-        const QJsonObject r = v.toObject();
-        const QString type = r.value(QLatin1String("type")).toString();
-        if (!type.startsWith(QLatin1String("Process")))
-            continue;
-        m.rules.push_back(
-            {type, r.value(QLatin1String("payload")).toString(), r.value(QLatin1String("proxy")).toString()});
-    }
-}
-
-void readMihomoApi(MihomoInstance &m, const QString &secret) {
-    if (m.controller.isEmpty()) {
-        m.apiError = QStringLiteral("no external controller");
-        return;
-    }
+bool readProxyApi(ProxyApi &m, const QStringList &candidates, const QString &secret) {
     QByteArray body;
     QString err;
-    if (!mihomoGet(m.controller, secret, QStringLiteral("/configs"), body, &err)) {
-        m.apiError = err;
-        return;
+    for (const QString &c : candidates) {
+        if (!apiGet(c, secret, QStringLiteral("/configs"), body, &err, 400))
+            continue;
+        m.controller = c;
+        m.apiReadable = true;
+        m.apiError.clear();
+        parseApiConfigs(body, m);
+        if (apiGet(c, secret, QStringLiteral("/connections"), body, &err))
+            parseApiConnections(body, m);
+        return true;
     }
-    m.apiReadable = true;
-    m.apiError.clear();
-    parseMihomoConfigs(body, m);
-    if (mihomoGet(m.controller, secret, QStringLiteral("/connections"), body, &err))
-        parseMihomoConnections(body, m);
-    if (mihomoGet(m.controller, secret, QStringLiteral("/rules"), body, &err))
-        parseMihomoRules(body, m);
+    m.controller = candidates.value(0);
+    m.apiError = candidates.isEmpty() ? QStringLiteral("no controller") : err;
+    return false;
 }
 
 } // namespace hx::netchain

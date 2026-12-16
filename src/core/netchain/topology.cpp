@@ -20,12 +20,6 @@ double sumRate(double a, double b) {
     return a < 0 && b < 0 ? -1 : std::max(a, 0.0) + std::max(b, 0.0);
 }
 
-// "1.2.3.4:443" or "2001:db8::1:443" -> the address part
-QString ipOfTarget(const QString &target) {
-    const int colon = target.lastIndexOf(u':');
-    return colon > 0 ? target.left(colon) : target;
-}
-
 class Builder {
 public:
     Builder(const Snapshot &s, const Report &r, const QList<Nic> &nics, const QList<DefaultRoute> &routes,
@@ -43,13 +37,8 @@ public:
                     for (int pid : w.pids)
                         loopPids_.insert(pid);
             }
-        for (const MihomoInstance &m : s_.proxies) {
-            proxyByPid_.insert(m.pid, &m);
-            if (m.tunEnabled)
-                for (const TunDevice &d : s_.tuns)
-                    if (d.name == m.tunDevice)
-                        owner_ = &m;
-        }
+        for (const ProxySummary &ps : r_.proxies)
+            relay_.insert(ps.pid, &ps);
         interfaces();
         proxies();
         programs();
@@ -117,30 +106,27 @@ private:
         add(inet);
         QStringList idle;
         double idleRate = -1;
-        // Docker makes one bridge per network: they share one node.
-        QStringList dockerUsed, dockerIdle;
-        double dockerRx = -1, dockerTx = -1;
+        // Bridges in use share one node (container runtimes make one per network); idle ones another.
+        QStringList bridgesUsed;
+        double bridgeRx = -1, bridgeTx = -1;
         for (const Nic &n : nics_) {
             if (!n.master.isEmpty())
                 continue; // a bridge port: counted on its bridge
             const bool linkUp = n.up && (n.carrier || n.kind == QLatin1String("loopback"));
             const bool physical = n.kind == QLatin1String("wifi") || n.kind == QLatin1String("ethernet");
-            if (n.kind == QLatin1String("bridge") &&
-                (n.name.startsWith(QLatin1String("br-")) || n.name == QLatin1String("docker0"))) {
-                if (linkUp) {
-                    dockerUsed << QStringLiteral("%1 %2 · %3 个端口")
-                                      .arg(n.name, n.addrs.isEmpty() ? QString() : n.addrs.first())
-                                      .arg(n.ports);
-                    dockerRx = sumRate(dockerRx, n.rxBps);
-                    dockerTx = sumRate(dockerTx, n.txBps);
-                } else {
-                    dockerIdle << n.name;
-                }
+            if (n.kind == QLatin1String("bridge") && linkUp) {
+                bridgesUsed << QStringLiteral("%1 %2 · %3 个端口")
+                                   .arg(n.name, n.addrs.isEmpty() ? QString() : n.addrs.first())
+                                   .arg(n.ports);
+                bridgeRx = sumRate(bridgeRx, n.rxBps);
+                bridgeTx = sumRate(bridgeTx, n.txBps);
+                nicNode_.insert(n.name, ifId(QStringLiteral("bridges")));
                 continue;
             }
-            if (n.kind == QLatin1String("bridge") && !linkUp) {
+            if (n.kind == QLatin1String("bridge")) {
                 idle << n.name;
                 idleRate = sumRate(idleRate, sumRate(n.rxBps, n.txBps));
+                nicNode_.insert(n.name, ifId(QStringLiteral("idle-bridges")));
                 continue;
             }
             if (!physical && n.kind == QLatin1String("virtual") && !(linkUp && n.rxBytes + n.txBytes))
@@ -176,8 +162,8 @@ private:
             if (const DefaultRoute *d = gwOf.value(n.name))
                 v.detail << QStringLiteral("默认路由 via %1 metric %2").arg(d->gateway).arg(d->metric);
             add(v);
-            if (n.kind == QLatin1String("tun") && owner_ && owner_->tunDevice == n.name)
-                node(v.id).sub = QStringLiteral("%1 的 TUN").arg(owner_->name);
+            if (n.kind == QLatin1String("tun"))
+                node(v.id).sub = tunSub(n.name);
 
             if (physical) {
                 const DefaultRoute *d = gwOf.value(n.name);
@@ -209,20 +195,16 @@ private:
             if (nics_.isEmpty() && !has(ifId(d.name))) {
                 TopoNode v{ifId(d.name), QStringLiteral("tun"), d.name};
                 v.up = d.up;
-                v.sub = owner_ && owner_->tunDevice == d.name ? QStringLiteral("%1 的 TUN").arg(owner_->name)
-                                                              : QStringLiteral("TUN");
+                v.sub = tunSub(d.name);
                 add(v);
             }
-        if (!dockerUsed.isEmpty() || !dockerIdle.isEmpty()) {
-            TopoNode v{ifId(QStringLiteral("docker")), QStringLiteral("bridge"), QStringLiteral("Docker 网桥")};
-            v.up = !dockerUsed.isEmpty();
-            v.sub = QStringLiteral("%1 个在用 · %2 个空闲").arg(dockerUsed.size()).arg(dockerIdle.size());
-            v.rxBps = dockerRx;
-            v.txBps = dockerTx;
-            v.detail << dockerUsed.mid(0, 8);
-            if (!dockerIdle.isEmpty())
-                v.detail << QStringLiteral("无容器: ") + dockerIdle.mid(0, 6).join(QStringLiteral(", ")) +
-                                (dockerIdle.size() > 6 ? QStringLiteral(" …") : QString());
+        if (!bridgesUsed.isEmpty()) {
+            TopoNode v{ifId(QStringLiteral("bridges")), QStringLiteral("bridge"),
+                       QStringLiteral("网桥 ×%1").arg(bridgesUsed.size())};
+            v.sub = QStringLiteral("有端口连接");
+            v.rxBps = bridgeRx;
+            v.txBps = bridgeTx;
+            v.detail << bridgesUsed.mid(0, 8);
             add(v);
         }
         if (!idle.isEmpty()) {
@@ -244,60 +226,54 @@ private:
                      n.up ? QString() : QStringLiteral("无载波"));
     }
 
-    // The interface a direct connection to `ip` leaves through.
-    QString ifFor(const QString &ip) const {
-        const QHostAddress a(ip);
-        if (a.isLoopback() && has(ifId(QStringLiteral("lo"))))
-            return ifId(QStringLiteral("lo"));
-        for (const Nic &n : nics_)
-            for (const QString &cidr : n.addrs) {
-                const QPair<QHostAddress, int> net = QHostAddress::parseSubnet(cidr);
-                if (a.isInSubnet(net) && has(ifId(n.name)))
-                    return ifId(n.name);
-            }
-        return ifId(t_.uplink);
+    QString tunSub(const QString &name) const {
+        for (const TunDevice &d : s_.tuns)
+            if (d.name == name && d.ownerPid && relay_.contains(d.ownerPid))
+                return QStringLiteral("%1 的 TUN").arg(relay_.value(d.ownerPid)->name);
+        return QStringLiteral("TUN");
+    }
+
+    QString ifNode(const QString &name) const {
+        const QString id = nicNode_.value(name, ifId(name));
+        return has(id) ? id : ifId(t_.uplink);
     }
 
     void proxies() {
         QHash<int, QList<quint16>> listening;
         for (const Socket &so : s_.sockets)
-            if (so.proto == Proto::Tcp && so.state == kTcpListen && proxyByPid_.contains(so.pid) &&
+            if (so.proto == Proto::Tcp && so.state == kTcpListen && relay_.contains(so.pid) &&
                 !listening[so.pid].contains(so.localPort))
                 listening[so.pid].push_back(so.localPort);
         for (const ProxySummary &ps : r_.proxies) {
-            const MihomoInstance *m = proxyByPid_.value(ps.pid);
             TopoNode v{QStringLiteral("proxy:%1").arg(ps.pid), QStringLiteral("proxy"), ps.name};
             v.sub = QStringLiteral("pid %1").arg(ps.pid) +
                     (ps.mode.isEmpty() ? QString() : QStringLiteral(" · ") + ps.mode);
-            QList<quint16> ports = m ? m->listenPorts : QList<quint16>{};
-            for (quint16 p : listening.value(ps.pid))
-                if (!ports.contains(p))
-                    ports.push_back(p);
+            QList<quint16> ports = listening.value(ps.pid);
             std::sort(ports.begin(), ports.end());
             v.ports = ports.mid(0, lim_.ports);
             v.rateBps = ps.rateBps;
             v.conns = ps.conns;
             v.warn = !ps.capturedBy.isEmpty() || loopPids_.contains(ps.pid);
-            v.detail << (ps.controller.isEmpty() ? QStringLiteral("没有控制接口")
+            v.detail << QStringLiteral("转发 %1 条别的程序的连接").arg(ps.inbound)
+                     << (ps.controller.isEmpty() ? QStringLiteral("没有找到控制接口")
                                                  : QStringLiteral("控制接口 ") + ps.controller +
                                                        (ps.apiReadable ? QString() : QStringLiteral(" (读不到)")));
             if (!ps.tun.isEmpty())
-                v.detail << QStringLiteral("TUN %1, 接管本机出站").arg(ps.tun);
+                v.detail << QStringLiteral("持有 TUN %1").arg(ps.tun);
             if (!ps.capturedBy.isEmpty())
                 v.detail << QStringLiteral("出站被 TUN %1 再次代理 (代理套代理)").arg(ps.capturedBy);
-            if (ps.ruleCount)
-                v.detail << QStringLiteral("%1 条规则").arg(ps.ruleCount);
             add(v);
         }
-        if (owner_ && has(ifId(owner_->tunDevice))) {
-            const TopoNode &tun = node(ifId(owner_->tunDevice));
-            const QString oid = QStringLiteral("proxy:%1").arg(owner_->pid);
-            edge(tun.id, oid, QStringLiteral("tun"), tun.up ? sumRate(tun.rxBps, tun.txBps) : -1, 0, tun.up);
-        }
+        for (const TunDevice &d : s_.tuns)
+            if (d.ownerPid && relay_.contains(d.ownerPid) && has(ifId(d.name))) {
+                const TopoNode &tun = node(ifId(d.name));
+                edge(tun.id, QStringLiteral("proxy:%1").arg(d.ownerPid), QStringLiteral("tun"),
+                     tun.up ? sumRate(tun.rxBps, tun.txBps) : -1, 0, tun.up);
+            }
     }
 
     QString programKey(int pid) const {
-        if (proxyByPid_.contains(pid))
+        if (relay_.contains(pid))
             return QStringLiteral("proxy:%1").arg(pid);
         auto it = s_.procs.constFind(pid);
         if (it == s_.procs.cend())
@@ -305,10 +281,14 @@ private:
         return QStringLiteral("prog:") + (!it->exe.isEmpty() ? it->exe : it->comm);
     }
 
+    bool isRelayGroup(const ProcGroup &g) const {
+        return std::any_of(g.pids.begin(), g.pids.end(), [&](int p) { return relay_.contains(p); });
+    }
+
     void programs() {
         QList<const ProcGroup *> named;
         for (const ProcGroup &g : r_.groups)
-            if (!g.key.startsWith(QLatin1String("uid:")) && !g.key.startsWith(QLatin1String("proxy:")))
+            if (!g.key.startsWith(QLatin1String("uid:")) && !isRelayGroup(g))
                 named.push_back(&g);
         // Local services other programs connect to stay visible whatever their size.
         QSet<QString> services;
@@ -344,8 +324,9 @@ private:
             QStringList pids;
             for (int p : g->pids.mid(0, 3))
                 pids << QString::number(p);
-            v.sub = QStringLiteral("pid ") + pids.join(QStringLiteral(", ")) +
-                    (g->pids.size() > 3 ? QStringLiteral(" …") : QString());
+            v.sub = pids.isEmpty() ? QString()
+                                   : QStringLiteral("pid ") + pids.join(QStringLiteral(", ")) +
+                                         (g->pids.size() > 3 ? QStringLiteral(" …") : QString());
             v.rateBps = g->rateBps;
             v.conns = g->conns;
             v.detail << (g->exe.isEmpty() ? g->name : g->exe)
@@ -364,81 +345,64 @@ private:
             o.sub = QStringLiteral("%1 连接").arg(o.conns);
         }
         for (const ProcGroup &g : r_.groups) {
-            const QString src = g.key.startsWith(QLatin1String("proxy:")) ? g.key : nodeOfGroup.value(g.key);
+            const QString src = isRelayGroup(g) ? programKey(g.pids.first()) : nodeOfGroup.value(g.key);
             if (src.isEmpty())
                 continue;
             for (const Chain &c : g.chains)
-                chainEdge(src, c);
+                chainEdges(src, c);
         }
     }
 
-    void chainEdge(const QString &src, const Chain &c) {
-        if (c.hops.size() < 2)
-            return;
-        const Hop &h = c.hops[1];
-        const double bps = c.rateBps;
-        const bool fromProxy = src.startsWith(QLatin1String("proxy:"));
-        if (h.kind == QLatin1String("proxy")) {
-            edge(src, QStringLiteral("proxy:%1").arg(h.pid), QStringLiteral("proxy"), bps, c.conns);
-        } else if (h.kind == QLatin1String("local")) {
-            // Seen from the interfaces, a connection to a local service runs through lo.
-            const QString svc = h.pid ? programKey(h.pid) : QString();
-            if (has(svc) && svc.startsWith(QLatin1String("proxy:")))
-                edge(src, svc, QStringLiteral("proxy"), bps, c.conns);
-            else
-                edge(src, ifId(QStringLiteral("lo")), QStringLiteral("local"), bps, c.conns);
-            localServices_[h.label] += c.conns;
-        } else if (h.kind == QLatin1String("tun")) {
-            const QString tun = ifId(h.label.section(u' ', 1));
-            // A proxy core whose outbound the TUN takes again: proxy over proxy (or the owner looping back).
-            edge(src, tun, QStringLiteral("capture"), bps, c.conns, true, fromProxy);
-            if (fromProxy) {
-                node(src).warn = true;
-                node(tun).warn = has(tun);
+    // One wire per hop pair of a traced chain, seen from the interfaces.
+    void chainEdges(const QString &src, const Chain &c) {
+        QString from = src;
+        for (int i = 1; i < c.hops.size(); ++i) {
+            const Hop &h = c.hops[i];
+            const bool fromRelay = from.startsWith(QLatin1String("proxy:"));
+            const bool last = i == c.hops.size() - 1;
+            const bool loop = c.status == QLatin1String("loop") && last;
+            QString to;
+            QString kind;
+            if (h.kind == QLatin1String("process") && relay_.contains(h.pid)) {
+                to = programKey(h.pid);
+                kind = QStringLiteral("proxy");
+            } else if (h.kind == QLatin1String("process") || h.kind == QLatin1String("local")) {
+                // Seen from the interfaces, a connection to a local service runs through lo.
+                for (const Iface &f : s_.ifaces)
+                    if (f.kind == QLatin1String("loopback"))
+                        to = ifNode(f.name);
+                if (to.isEmpty())
+                    to = ifId(QStringLiteral("lo"));
+                kind = QStringLiteral("local");
+                localServices_[h.label] += c.conns;
+            } else if (h.kind == QLatin1String("tun")) {
+                to = ifNode(h.label);
+                kind = QStringLiteral("capture");
+            } else if (h.kind == QLatin1String("iface")) {
+                to = ifNode(h.label);
+                kind = fromRelay ? QStringLiteral("egress") : QStringLiteral("direct");
+            } else {
+                return;
             }
-        } else if (h.kind == QLatin1String("node") && fromProxy) {
-            const MihomoInstance *m = proxyByPid_.value(src.section(u':', 1).toInt());
-            const QString out = m && !m->interfaceName.isEmpty() && has(ifId(m->interfaceName)) ? ifId(m->interfaceName)
-                                                                                                : ifId(t_.uplink);
-            edge(src, out, QStringLiteral("egress"), bps, c.conns);
-            egressDone_.insert(src);
-        } else if (h.kind == QLatin1String("direct")) {
-            const QString out = ifFor(ipOfTarget(c.hops.last().label));
-            edge(src, out, fromProxy ? QStringLiteral("egress") : QStringLiteral("direct"), bps, c.conns);
-            if (fromProxy)
-                egressDone_.insert(src);
+            const bool intoHolder = from.startsWith(QLatin1String("if:")) && to.startsWith(QLatin1String("proxy:"));
+            if (intoHolder)
+                kind = QStringLiteral("tun");
+            const bool over = kind == QLatin1String("capture") && fromRelay;
+            // The TUN-to-holder wire carries the interface's own rate.
+            edge(from, to, kind, intoHolder ? -1 : c.rateBps, intoHolder ? 0 : c.conns, true, loop || over);
+            if (over || loop) {
+                if (has(from))
+                    node(from).warn = true;
+                if (has(to))
+                    node(to).warn = true;
+            }
+            if (kind == QLatin1String("local") || !has(to))
+                return;
+            from = to;
         }
     }
 
     void finish() {
-        // Cores whose own sockets are not readable (run as root): their outbound still leaves somewhere.
-        for (const ProxySummary &ps : r_.proxies) {
-            const QString id = QStringLiteral("proxy:%1").arg(ps.pid);
-            if (egressDone_.contains(id))
-                continue;
-            const MihomoInstance *m = proxyByPid_.value(ps.pid);
-            if (!ps.capturedBy.isEmpty()) {
-                const QString tun = ifId(ps.capturedBy);
-                bool drawn = false;
-                for (const TopoEdge &e : std::as_const(t_.edges))
-                    drawn = drawn || (e.from == id && e.to == tun);
-                if (!drawn)
-                    edge(id, tun, QStringLiteral("capture"), ps.rateBps, 0, true, true);
-                node(id).warn = true;
-                if (has(tun))
-                    node(tun).warn = true;
-                continue;
-            }
-            const QString out = m && !m->interfaceName.isEmpty() && has(ifId(m->interfaceName)) ? ifId(m->interfaceName)
-                                                                                                : ifId(t_.uplink);
-            edge(id, out, QStringLiteral("egress"), ps.rateBps, ps.conns, has(out) ? node(out).up : false);
-        }
-        // The TUN owner receiving its own outbound back: a loop.
-        if (owner_ && loopPids_.contains(owner_->pid) && has(ifId(owner_->tunDevice))) {
-            edge(QStringLiteral("proxy:%1").arg(owner_->pid), ifId(owner_->tunDevice), QStringLiteral("capture"), -1, 0,
-                 true, true);
-            node(ifId(owner_->tunDevice)).warn = true;
-        }
         if (has(ifId(QStringLiteral("lo"))) && !localServices_.isEmpty()) {
             QList<QPair<int, QString>> top;
             for (auto it = localServices_.cbegin(); it != localServices_.cend(); ++it)
@@ -477,11 +441,10 @@ private:
     Topology t_;
     QHash<QString, int> index_;
     QHash<QString, int> edgeIndex_;
-    QHash<int, const MihomoInstance *> proxyByPid_;
-    const MihomoInstance *owner_ = nullptr;
+    QHash<int, const ProxySummary *> relay_;
+    QHash<QString, QString> nicNode_; // interface folded into a shared node -> that node
     const DefaultRoute *uplinkRoute_ = nullptr;
     QSet<int> loopPids_;
-    QSet<QString> egressDone_;
     QHash<QString, int> localServices_; // "name :port" -> connections from programs
 };
 

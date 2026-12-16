@@ -1,4 +1,4 @@
-// Snapshot -> per-process chains, per-host rows and plain-Chinese warnings.
+// Snapshot -> traced chains, per-program groups, per-host rows and plain-Chinese warnings.
 // Pure: no I/O, so recorded fixtures test it exactly.
 #pragma once
 
@@ -20,8 +20,8 @@ struct Thresholds {
 
 Report analyze(const Snapshot &s, const Thresholds &t = {});
 
-// Part of analyze(): traffic warnings (warnings.cpp). `owner` is the TUN-owning core or null.
-void addTrafficWarnings(Report &rep, const Snapshot &s, const Thresholds &t, const MihomoInstance *owner);
+// Part of analyze(): traffic warnings (warnings.cpp).
+void addTrafficWarnings(Report &rep, const Snapshot &s, const Thresholds &t);
 
 // Only the groups/hosts touching `pid` (warnings that name it are kept too).
 Report filterPid(const Report &r, int pid);

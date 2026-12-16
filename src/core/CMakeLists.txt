@@ -45,7 +45,10 @@ add_library(hxcore STATIC
     netchain/analyze.cpp netchain/analyze.h
     netchain/cli.cpp netchain/cli.h
     netchain/json.cpp netchain/json.h
-    netchain/mihomo.cpp netchain/mihomo.h
+    netchain/proxyapi.cpp netchain/proxyapi.h
+    netchain/routing.cpp netchain/routing.h
+    netchain/trace.h netchain/trace_internal.h netchain/trace_links.cpp netchain/trace_paths.cpp
+    netchain/json_snapshot.cpp
     netchain/netlink.cpp netchain/netlink.h
     netchain/nics.cpp netchain/nics.h
     netchain/procmap.cpp netchain/procmap.h

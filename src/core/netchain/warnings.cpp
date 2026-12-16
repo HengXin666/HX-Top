@@ -21,15 +21,21 @@ QString kb(double bps) {
 
 // Storms, retransmits, CLOSE_WAIT piles, resets, idle-burning cores and the rule line; then sorts all
 // warnings most serious first. Split from analyze.cpp to keep each file small.
-void addTrafficWarnings(Report &rep, const Snapshot &s, const Thresholds &t, const MihomoInstance *owner) {
+void addTrafficWarnings(Report &rep, const Snapshot &s, const Thresholds &t) {
+    QSet<int> relays;
+    for (const ProxySummary &ps : std::as_const(rep.proxies))
+        relays.insert(ps.pid);
     for (const ProcGroup &g : std::as_const(rep.groups)) {
-        // Proxy cores and sockets whose owner is unreadable mix many programs' traffic.
-        if (g.key.startsWith(QLatin1String("proxy:")) || g.key.startsWith(QLatin1String("uid:")))
+        // A relay's connections are other programs' traffic.
+        if (std::any_of(g.pids.begin(), g.pids.end(), [&](int p) { return relays.contains(p); }))
+            continue;
+        // Sockets whose owner is unreadable, and sources only an API reports, mix many programs' traffic.
+        if (g.key.startsWith(QLatin1String("uid:")) || g.key.startsWith(QLatin1String("src:")))
             continue;
         int topN = 0;
         QHash<QString, int> perHost;
         for (const Chain &ch : g.chains)
-            perHost[ch.hops.last().label] += ch.conns;
+            perHost[ch.targets.value(0, ch.hops.last().label)] += ch.conns;
         QString topHost;
         for (auto it = perHost.begin(); it != perHost.end(); ++it)
             if (it.value() > topN) {
@@ -109,13 +115,6 @@ void addTrafficWarnings(Report &rep, const Snapshot &s, const Thresholds &t, con
                      .arg(ps.conns),
                  {ps.pid}});
     }
-    if (rep.mihomoDirectRule >= 0)
-        rep.warnings.push_back({QStringLiteral("rule"),
-                                QStringLiteral("info"),
-                                rep.mihomoDirectRule ? QStringLiteral("运行中的规则包含 PROCESS-NAME,mihomo,DIRECT")
-                                                     : QStringLiteral("运行中的规则不含 PROCESS-NAME,mihomo,DIRECT"),
-                                QStringLiteral("%1 当前加载 %2 条规则.").arg(owner->name).arg(owner->ruleCount),
-                                {owner->pid}});
     std::stable_sort(rep.warnings.begin(), rep.warnings.end(), [](const Warning &a, const Warning &b) {
         auto rank = [](const QString &s) {
             return s == QLatin1String("high") ? 0 : s == QLatin1String("medium") ? 1 : 2;
@@ -126,6 +125,10 @@ void addTrafficWarnings(Report &rep, const Snapshot &s, const Thresholds &t, con
 
 Report filterPid(const Report &r, int pid) {
     Report out = r;
+    out.chains.clear();
+    for (const Chain &c : r.chains)
+        if (std::any_of(c.hops.begin(), c.hops.end(), [&](const Hop &h) { return h.pid == pid; }))
+            out.chains.push_back(c);
     out.groups.clear();
     out.hosts.clear();
     out.warnings.clear();

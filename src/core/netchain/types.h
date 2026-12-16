@@ -28,6 +28,9 @@ struct Socket {
     quint64 bytesReceived = 0;
     quint64 deltaBytes = 0; // since the previous sample, same inode
     int pid = 0;            // 0 = owner not readable
+    int boundIf = 0;        // SO_BINDTODEVICE ifindex, 0 = not bound
+    quint32 mark = 0;       // SO_MARK, only reported to CAP_NET_ADMIN
+    bool markKnown = false;
 };
 
 struct Proc {
@@ -37,9 +40,15 @@ struct Proc {
     QStringList cmdline;
     double cpuPct = -1; // over the sample interval, one core = 100
     quint64 rssKb = 0;
+    int ppid = 0;
+    quint32 uid = 0;
+    QString parent;            // parent's executable name, to tell same-named processes apart
+    QStringList tunIfs;        // TUN devices this process holds a /dev/net/tun fd for (fdinfo iff)
+    QStringList apiCandidates; // controller addresses named by its own command line or config
 };
 
-struct MihomoConn {
+// One connection as a clash-compatible controller API lists it.
+struct ApiConn {
     QString network;
     QString inbound;
     QString process;
@@ -57,43 +66,74 @@ struct MihomoConn {
     quint64 down = 0;
 };
 
-struct MihomoRule {
+struct ApiRule {
     QString type;
     QString payload;
     QString proxy;
 };
 
-// A running mihomo/clash core, with what its config and REST API say.
-struct MihomoInstance {
+// What a process's clash-compatible controller API says. Enrichment only: chains are traced without it.
+struct ProxyApi {
     int pid = 0;
-    QString name; // display name: "Verge mihomo", "BotArk mihomo", ...
-    QString configPath;
-    QString controller; // "unix:/path" or "http://host:port", empty if none
+    QString controller; // "unix:/path" or "http://host:port"
     bool apiReadable = false;
     QString apiError;
     QString mode;
     bool tunEnabled = false;
     QString tunDevice;
-    bool tunAutoRoute = false;
-    quint32 routingMark = 0;
-    QString interfaceName;
-    QList<quint16> listenPorts;
-    QList<MihomoConn> conns;
-    QList<MihomoRule> rules;
+    QList<ApiConn> conns;
+    QList<ApiRule> rules;
     int ruleCount = 0;
     quint64 upTotal = 0;
     quint64 downTotal = 0;
     double rateBps = -1; // traffic through this core over the interval
 };
 
+// One ip rule, every selector the kernel reports.
 struct RouteRule {
+    int family = 4;
     quint32 priority = 0;
     quint32 table = 0;
     QString iif;
+    QString oif;
+    QString src;
+    int srcLen = 0;
+    QString dst;
+    int dstLen = 0;
     quint32 fwmark = 0;
     quint32 fwmask = 0;
+    quint16 dportLo = 0;
+    quint16 dportHi = 0;
+    int suppressPrefixlen = -1;
+    quint32 gotoPriority = 0;
     bool invert = false;
-    int action = 0; // FR_ACT_*
+    int action = 0; // FR_ACT_*: 1 lookup, 2 goto, 3 nop, 6.. blackhole / unreachable / prohibit
+};
+
+// One route of any table (ip route show table all).
+struct Route {
+    int family = 4;
+    quint32 table = 254;
+    QString dst; // empty = default
+    int dstLen = 0;
+    int oif = 0;
+    int type = 1; // RTN_*: 1 unicast, 2 local, 6 blackhole, 7 unreachable, 8 prohibit, 9 throw
+    QString gateway;
+    quint32 metric = 0;
+};
+
+struct IfAddr {
+    QString ip;
+    int prefix = 0;
+};
+
+// One network interface as routing sees it: kind from sysfs, addresses from netlink.
+struct Iface {
+    int index = 0;
+    QString name;
+    QString kind; // wifi | ethernet | tun | bridge | wireguard | virtual | loopback
+    bool up = false;
+    QList<IfAddr> addrs;
 };
 
 struct TunDevice {
@@ -101,8 +141,8 @@ struct TunDevice {
     int ifindex = 0;
     bool up = false;
     QList<quint32> routeTables; // tables whose default route leaves through it
-    bool capturesLocal = false; // a policy rule sends local traffic to such a table
-    QList<quint32> exemptMarks; // fwmarks routed around it
+    int ownerPid = 0;           // process holding its fd
+    QString ownerVia;           // fd (fdinfo iff) | api (the process's controller says so) | empty: unknown
 };
 
 // One network interface's counters and rates (the 网卡 section).
@@ -144,25 +184,40 @@ struct Snapshot {
     double intervalS = 0;
     QList<Socket> sockets;
     QHash<int, Proc> procs;
-    QList<MihomoInstance> proxies;
+    QList<ProxyApi> apis;
     QList<TunDevice> tuns;
     QList<RouteRule> rules;
+    QList<Route> routes;
+    QList<Iface> ifaces;
     SnmpDelta snmp;
 };
 
+// One hop of a traced chain. `via`, `inferred` and `evidence` describe how this hop was reached from the
+// previous one.
 struct Hop {
-    QString kind; // process | proxy | tun | node | target | direct | local
+    QString kind; // process | tun | iface | internet | lan | local | unknown
     QString label;
     QString detail;
-    int pid = 0; // the process behind a process, proxy, tun (its owner) or local hop
+    int pid = 0;
+    QString via;
+    bool inferred = false;
+    QString evidence;
 };
 
+// A chain from the process that opened the connections (first hop) to its tail. status ok ends at internet,
+// lan or local; broken ends at the last hop reached with `reason`; loop's last hop is the one it returned to.
 struct Chain {
+    QString head; // node id of the first hop: "pid:N", "uid:N", "src:IP"
     QList<Hop> hops;
     int conns = 0;
     quint64 bytes = 0;
     QString rule;
-    double rateBps = 0; // kernel bytes of this chain's sockets over the interval
+    double rateBps = 0; // kernel bytes of the head's sockets over the interval
+    QString status;     // ok | broken | loop
+    QString reason;     // broken
+    int returnsTo = -1; // loop: index of the hop it returned to
+    QStringList targets;
+    bool inferred = false; // some hop was inferred
 };
 
 struct ProcGroup {
@@ -192,7 +247,7 @@ struct HostRow {
 };
 
 struct Warning {
-    QString kind;     // proxy_over_proxy | loop | storm | retrans | resets | cpu_burn | rule
+    QString kind;     // proxy_over_proxy | loop | broken | storm | retrans | resets | cpu_burn
     QString severity; // high | medium | info
     QString title;
     QString detail;
@@ -211,6 +266,7 @@ struct ProxySummary {
     double rateBps = -1;
     QString capturedBy; // TUN device that re-captures its outbound, if any
     int ruleCount = 0;
+    int inbound = 0; // connections other processes send through it
 };
 
 struct Report {
@@ -221,11 +277,9 @@ struct Report {
     QList<HostRow> hosts;
     QList<ProxySummary> proxies;
     QList<TunDevice> tuns;
+    QList<Chain> chains; // every traced chain, head to tail
     int totalSockets = 0;
     int unresolvedSockets = 0;
-    // Whether the TUN owner's live rules contain PROCESS-NAME,mihomo,DIRECT.
-    // -1 unknown (API not readable), 0 no, 1 yes.
-    int mihomoDirectRule = -1;
 };
 
 } // namespace hx::netchain
