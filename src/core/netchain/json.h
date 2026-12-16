@@ -12,5 +12,6 @@ namespace hx::netchain {
 std::string reportJson(const Report &r, const QList<Nic> &nics = {});
 QJsonObject snapshotToJson(const Snapshot &s);
 Snapshot snapshotFromJson(const QJsonObject &o);
+Snapshot loadSnapshot(const QString &path, bool *ok = nullptr);
 
 } // namespace hx::netchain

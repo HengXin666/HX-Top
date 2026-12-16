@@ -1,5 +1,7 @@
 #include "analyze.h"
 
+#include "trace.h"
+
 #include <QHostAddress>
 #include <QMap>
 #include <QSet>
@@ -10,188 +12,126 @@ namespace hx::netchain {
 namespace {
 
 constexpr int kTcpSynSent = 2;
-constexpr int kTcpTimeWait = 6;
 constexpr int kTcpCloseWait = 8;
-constexpr int kTcpListen = 10;
 
-bool isLoopback(const QString &ip) {
-    return ip.startsWith(QLatin1String("127.")) || ip == QLatin1String("::1");
+QString hopsText(const QList<Hop> &hops, int from = 0) {
+    QStringList t;
+    for (int i = from; i < hops.size(); ++i)
+        t << hops[i].label;
+    return t.join(QStringLiteral(" → "));
 }
 
-bool isPrivate(const QString &ip) {
-    QHostAddress a(ip);
-    if (a.isNull())
-        return false;
-    return a.isPrivateUse() || a.isLinkLocal() || a.isLoopback();
+QString groupKey(const Trace &tr, const Snapshot &s, const QString &node) {
+    const NodeInfo n = tr.nodes.value(node);
+    if (!n.pid)
+        return node;
+    const Proc p = s.procs.value(n.pid);
+    return p.exe.isEmpty() ? n.label : p.exe;
 }
 
-// Addresses a mihomo TUN hands out (fake-ip pool, TUN gateway): always routed into the TUN.
-bool isTunPool(const QString &ip) {
-    return ip.startsWith(QLatin1String("198.18.")) || ip.startsWith(QLatin1String("198.19.")) ||
-           ip.startsWith(QLatin1String("fdfe:dcba:9876:"));
+QList<int> chainPids(const Chain &c, int from = 0) {
+    QList<int> out;
+    for (int i = from; i < c.hops.size(); ++i)
+        if (c.hops[i].pid && !out.contains(c.hops[i].pid))
+            out << c.hops[i].pid;
+    return out;
 }
 
-QString chainText(const QStringList &chains) {
-    QStringList r = chains;
-    std::reverse(r.begin(), r.end());
-    return r.join(QStringLiteral(" > "));
-}
-
-bool isDirect(const QStringList &chains) {
-    return chains.isEmpty() || (chains.size() == 1 && (chains.first() == QLatin1String("DIRECT") ||
-                                                       chains.first() == QLatin1String("REJECT")));
-}
-
-struct Ctx {
-    const Snapshot &s;
-    QHash<int, const MihomoInstance *> proxyByPid;
-    QHash<quint16, int> listenerPid; // loopback/any listener port -> pid
-    QHash<quint16, const MihomoInstance *> proxyByPort;
-    const MihomoInstance *owner = nullptr; // TUN owner
-    const TunDevice *tun = nullptr;
-    bool tunCaptures = false;
-    QHash<quint32, const MihomoConn *> ownerByTun;            // (srcPort<<16 | dstPort)
-    QHash<int, QHash<quint16, const MihomoConn *>> bySrcPort; // proxy pid -> srcPort -> conn
-    QHash<int, QString> capturedChain;                        // proxy pid -> most common owner chain for its outbound
-    QHash<int, int> capturedCount;                            // proxy pid -> owner conns via TUN that are not DIRECT
-    QHash<int, int> capturedDirect;
-
-    explicit Ctx(const Snapshot &snap) : s(snap) {}
-
-    QString procName(int pid) const {
-        if (auto *m = proxyByPid.value(pid))
-            return m->name;
-        auto it = s.procs.constFind(pid);
-        if (it == s.procs.cend())
-            return pid ? QStringLiteral("pid %1").arg(pid) : QStringLiteral("?");
-        return it->comm.isEmpty() ? QStringLiteral("pid %1").arg(pid) : it->comm;
-    }
-
-    bool exempt(int pid) const {
-        if (pid == (owner ? owner->pid : -1))
-            return true;
-        auto *m = proxyByPid.value(pid);
-        if (!m || !tun)
-            return false;
-        if (!m->interfaceName.isEmpty())
-            return true;
-        return m->routingMark && tun->exemptMarks.contains(m->routingMark);
-    }
-
-    bool matchesProc(const MihomoConn &c, int pid) const {
-        auto it = s.procs.constFind(pid);
-        if (it == s.procs.cend())
-            return false;
-        if (!c.processPath.isEmpty() && !it->exe.isEmpty())
-            return c.processPath == it->exe;
-        return !c.process.isEmpty() && c.process == it->comm;
-    }
-};
-
-void addNodes(QList<Hop> &hops, const QStringList &chains, const QString &detail = {}) {
-    if (isDirect(chains)) {
-        hops.push_back({QStringLiteral("direct"), QStringLiteral("DIRECT"), detail});
-        return;
-    }
-    hops.push_back({QStringLiteral("node"), chainText(chains), detail});
-}
-
-struct Resolved {
-    QList<Hop> hops;
-    QString rule;
-    QString target; // host label for the per-host list
-    QString via;
-    quint64 bytes = 0;
-};
-
-Resolved resolve(const Ctx &c, const Socket &so) {
-    Resolved r;
-    const int pid = so.pid;
-    r.hops.push_back(
-        {QStringLiteral("process"), c.procName(pid), pid ? QStringLiteral("pid %1").arg(pid) : QString(), pid});
-    const QString remote = QStringLiteral("%1:%2").arg(so.remoteIp).arg(so.remotePort);
-
-    if (isLoopback(so.remoteIp)) {
-        const MihomoInstance *x = c.proxyByPort.value(so.remotePort);
-        if (!x)
-            x = c.proxyByPid.value(c.listenerPid.value(so.remotePort));
-        if (!x) {
-            const int lp = c.listenerPid.value(so.remotePort);
-            r.hops.push_back({QStringLiteral("local"),
-                              lp ? QStringLiteral("%1 :%2").arg(c.procName(lp)).arg(so.remotePort) : remote, QString(),
-                              lp});
-            r.target = r.hops.last().label;
-            r.via = QStringLiteral("本机");
-            return r;
+void chainWarnings(Report &rep, const Trace &tr, const Snapshot &s) {
+    // A proxy by evidence: it answers a controller API or holds a TUN, whatever its name.
+    auto isProxy = [&](int pid) {
+        return std::any_of(s.apis.begin(), s.apis.end(),
+                           [&](const ProxyApi &m) { return m.pid == pid && m.apiReadable; }) ||
+               std::any_of(s.tuns.begin(), s.tuns.end(), [&](const TunDevice &d) { return d.ownerPid == pid; });
+    };
+    QMap<QString, Warning> loops, breaks;
+    QMap<QString, int> loopConns, breakConns;
+    for (const Chain &c : tr.chains) {
+        if (c.status == QLatin1String("loop")) {
+            const Hop &back = c.hops[c.returnsTo];
+            const QString cycle = hopsText(c.hops, c.returnsTo);
+            Warning &w = loops[cycle];
+            loopConns[cycle] += c.conns;
+            w.kind = QStringLiteral("loop");
+            bool guessed = false; // an inferred hop inside the cycle
+            for (int i = c.returnsTo + 1; i < c.hops.size(); ++i)
+                guessed = guessed || c.hops[i].inferred;
+            w.severity = guessed ? QStringLiteral("medium") : QStringLiteral("high");
+            w.title = QStringLiteral("%1回环: 回到了 %2").arg(guessed ? QStringLiteral("疑似") : QString(), back.label);
+            const QString before = c.returnsTo > 0 ? hopsText(c.hops.mid(0, c.returnsTo + 1)) : QString();
+            w.detail = QStringLiteral("%1 条连接从 %2 出发%3, 又回到了 %4 (pid %5), 永远到不了互联网. 环路: %6.%7")
+                           .arg(loopConns[cycle])
+                           .arg(c.hops.first().label, before.isEmpty() ? QString() : QStringLiteral(", 经 ") + before,
+                                back.label)
+                           .arg(back.pid)
+                           .arg(cycle, guessed ? QStringLiteral(" 环里有推断的一跳, 见链路详情") : QString());
+            w.pids = chainPids(c, c.returnsTo);
+        } else if (c.status == QLatin1String("broken")) {
+            const int last = int(c.hops.size()) - 2;
+            const QString at = last >= 0 ? c.hops[last].label : c.hops.first().label;
+            const QString why = c.reason.section(u':', 1);
+            const QString key = at + u'|' + why;
+            Warning &w = breaks[key];
+            breakConns[key] += c.conns;
+            w.kind = QStringLiteral("broken");
+            w.severity = QStringLiteral("medium");
+            w.title = QStringLiteral("链路断开: 走到 %1 为止").arg(at);
+            w.detail = QStringLiteral("%1 条连接到 %2 后追不下去: %3").arg(breakConns[key]).arg(at, why);
+            w.pids = chainPids(c);
         }
-        r.hops.push_back(
-            {QStringLiteral("proxy"), x->name, QStringLiteral("pid %1 :%2").arg(x->pid).arg(so.remotePort), x->pid});
-        const MihomoConn *k = c.bySrcPort.value(x->pid).value(so.localPort);
-        const bool xCaptured = x != c.owner && c.tunCaptures && !c.exempt(x->pid);
-        if (xCaptured) {
-            r.hops.push_back({QStringLiteral("tun"), QStringLiteral("TUN %1").arg(c.tun->name),
-                              c.owner ? c.owner->name : QString(), c.owner ? c.owner->pid : 0});
-            const QString oc = c.capturedChain.value(x->pid);
-            if (!oc.isEmpty())
-                r.hops.push_back({oc == QLatin1String("DIRECT") ? QStringLiteral("direct") : QStringLiteral("node"), oc,
-                                  c.owner->name});
-        }
-        if (k) {
-            addNodes(r.hops, k->chains, x->name);
-            r.rule = k->rule + (k->rulePayload.isEmpty() ? QString() : u':' + k->rulePayload);
-            r.target = k->host.isEmpty() ? k->dstIp + u':' + QString::number(k->dstPort) : k->host;
-            r.via = chainText(k->chains);
-            r.bytes = k->up + k->down;
-        } else {
-            r.target = x->apiReadable ? QStringLiteral("?") : QStringLiteral("? (%1 无 API)").arg(x->name);
-            r.via = x->name;
-        }
-        r.hops.push_back({QStringLiteral("target"), r.target, QString()});
-        return r;
     }
-
-    if (c.owner && pid == c.owner->pid) {
-        r.hops.push_back({QStringLiteral("node"), QStringLiteral("出站"), QStringLiteral("直连网卡")});
-        r.target = remote;
-        r.via = QStringLiteral("%1 出站").arg(c.owner->name);
-        r.hops.push_back({QStringLiteral("target"), remote, QString()});
-        return r;
-    }
-
-    const bool captured =
-        c.tun && (isTunPool(so.remoteIp) || (c.tunCaptures && !c.exempt(pid) && !isPrivate(so.remoteIp)));
-    if (captured) {
-        r.hops.push_back({QStringLiteral("tun"), QStringLiteral("TUN %1").arg(c.tun->name),
-                          c.owner ? c.owner->name : QString(), c.owner ? c.owner->pid : 0});
-        const quint32 key = (quint32(so.localPort) << 16) | so.remotePort;
-        if (const MihomoConn *k = c.ownerByTun.value(key)) {
-            addNodes(r.hops, k->chains, c.owner->name);
-            r.rule = k->rule + (k->rulePayload.isEmpty() ? QString() : u':' + k->rulePayload);
-            r.target = k->host.isEmpty() ? remote : k->host;
-            r.via = chainText(k->chains);
-            r.bytes = k->up + k->down;
-        } else {
-            r.target = remote;
-            r.via = QStringLiteral("TUN %1").arg(c.tun->name);
+    // A process carrying others' traffic whose own outbound goes into another such process: two relays in a
+    // row. Only links seen exactly (peer socket, TUN source) count, whichever inbound flow they carry.
+    for (auto it = tr.out.cbegin(); it != tr.out.cend(); ++it) {
+        const NodeInfo r = tr.nodes.value(it.key());
+        if (!r.pid || !tr.inbound.value(it.key()))
+            continue;
+        for (const Link &l : *it) {
+            const NodeInfo next = tr.nodes.value(l.step.to);
+            if (l.step.inferred || !next.pid || next.pid == r.pid || !isProxy(next.pid) ||
+                (l.step.kind != Step::Peer && l.step.kind != Step::Tun))
+                continue;
+            QHash<QString, int> rules;
+            for (int i : l.sockets)
+                if (tr.ruleOf.contains(i))
+                    rules[tr.ruleOf.value(i)]++;
+            QString rule;
+            int best = 0;
+            for (auto k = rules.cbegin(); k != rules.cend(); ++k)
+                if (k.value() > best) {
+                    best = k.value();
+                    rule = k.key();
+                }
+            // The second relay sending it straight out only adds a hop; through its own nodes it is two proxies.
+            // A plain forwarder in front of a proxy is one extra hop, not two proxies.
+            const bool passThrough =
+                !isProxy(r.pid) || (!rule.isEmpty() && rules.size() == 1 && rule.endsWith(QStringLiteral("→ DIRECT")));
+            const bool viaTun = l.step.kind == Step::Tun;
+            const QString how =
+                viaTun ? QStringLiteral("%1 的出站被 TUN %2 交给 %3").arg(r.label, l.step.iface, next.label)
+                       : QStringLiteral("%1 把出站交给 %2 (%3)").arg(r.label, next.label, l.step.via);
+            Warning w;
+            w.kind = QStringLiteral("proxy_over_proxy");
+            w.severity = passThrough ? QStringLiteral("info") : QStringLiteral("high");
+            w.title = (passThrough ? QStringLiteral("多绕一层: ") : QStringLiteral("代理套代理: ")) + how;
+            w.detail = QStringLiteral("%1 替 %2 条别的连接做中转, 它自己有 %3 条出站又进了 %4. %5%6")
+                           .arg(r.label)
+                           .arg(tr.inbound.value(it.key()))
+                           .arg(l.sockets.size())
+                           .arg(next.label,
+                                !isProxy(r.pid) ? QStringLiteral("%1 没有代理接口也不持有 TUN, 只是转发.").arg(r.label)
+                                : passThrough   ? QStringLiteral("%1 按规则直连放行, 只多一次转发.").arg(next.label)
+                                                : QStringLiteral("两层代理, 延迟叠加, 任一层断开网站就会被重置."),
+                                rule.isEmpty() ? QString()
+                                               : QStringLiteral(" %1 对这些连接命中的规则: %2.").arg(next.label, rule));
+            w.pids = {r.pid, next.pid};
+            rep.warnings.push_back(w);
         }
-        if (c.proxyByPid.contains(pid))
-            r.target = QStringLiteral("%1 (节点)").arg(r.target);
-        r.hops.push_back({QStringLiteral("target"), r.target, QString()});
-        return r;
     }
-    r.hops.push_back({QStringLiteral("direct"), QStringLiteral("直连"),
-                      isPrivate(so.remoteIp) ? QStringLiteral("局域网") : QString()});
-    r.target = remote;
-    r.via = QStringLiteral("直连");
-    r.hops.push_back({QStringLiteral("target"), remote, QString()});
-    return r;
-}
-
-QString hopsKey(const QList<Hop> &hops) {
-    QStringList k;
-    for (const Hop &h : hops)
-        k << h.kind + u'=' + h.label;
-    return k.join(u'|');
+    for (const Warning &w : std::as_const(loops))
+        rep.warnings.push_back(w);
+    for (const Warning &w : std::as_const(breaks))
+        rep.warnings.push_back(w);
 }
 
 } // namespace
@@ -201,103 +141,35 @@ Report analyze(const Snapshot &s, const Thresholds &t) {
     rep.tsMs = s.tsMs;
     rep.intervalS = s.intervalS;
     rep.tuns = s.tuns;
-    Ctx c(s);
+    const Trace tr = traceChains(s);
+    rep.chains = tr.chains;
 
-    for (const MihomoInstance &m : s.proxies) {
-        c.proxyByPid.insert(m.pid, &m);
-        for (quint16 p : m.listenPorts)
-            c.proxyByPort.insert(p, &m);
-    }
-    for (const Socket &so : s.sockets)
-        if (so.proto == Proto::Tcp && so.state == kTcpListen && so.pid) {
-            c.listenerPid.insert(so.localPort, so.pid);
-            if (auto *m = c.proxyByPid.value(so.pid))
-                c.proxyByPort.insert(so.localPort, m);
-        }
-    for (const MihomoInstance &m : s.proxies) {
-        if (!m.tunEnabled)
-            continue;
-        for (const TunDevice &d : s.tuns)
-            if (d.name == m.tunDevice) {
-                c.owner = &m;
-                c.tun = &d;
-            }
-    }
-    if (c.tun)
-        c.tunCaptures = c.tun->up && (c.tun->capturesLocal || (c.owner && c.owner->tunAutoRoute));
-    if (c.owner) {
-        for (const MihomoConn &k : c.owner->conns)
-            if (k.inbound.contains(QLatin1String("TUN")))
-                c.ownerByTun.insert((quint32(k.srcPort) << 16) | k.dstPort, &k);
-        for (const MihomoInstance &m : s.proxies) {
-            if (&m == c.owner)
-                continue;
-            QHash<QString, int> chains;
-            for (const MihomoConn &k : c.owner->conns) {
-                if (!k.inbound.contains(QLatin1String("TUN")) || !c.matchesProc(k, m.pid))
-                    continue;
-                const QString ch = isDirect(k.chains) ? QStringLiteral("DIRECT") : chainText(k.chains);
-                chains[ch]++;
-                if (isDirect(k.chains))
-                    c.capturedDirect[m.pid]++;
-                else
-                    c.capturedCount[m.pid]++;
-            }
-            QString best;
-            int bestN = 0;
-            for (auto it = chains.begin(); it != chains.end(); ++it)
-                if (it.value() > bestN) {
-                    best = it.key();
-                    bestN = it.value();
-                }
-            if (!best.isEmpty())
-                c.capturedChain.insert(m.pid, best);
-        }
-    }
-    for (const MihomoInstance &m : s.proxies)
-        for (const MihomoConn &k : m.conns)
-            if (isLoopback(k.srcIp))
-                c.bySrcPort[m.pid].insert(k.srcPort, &k);
-
-    // Per program groups. Child processes of one program share a key.
     QMap<QString, ProcGroup> groups;
-    QMap<QString, QHash<QString, Chain>> chains;
-    QMap<QString, HostRow> hosts;
-    QMap<QString, QHash<QString, int>> hostVia;
     QHash<QString, quint64> rttSum;
     QHash<QString, int> rttN;
+    QMap<QString, HostRow> hosts;
+    QMap<QString, QHash<QString, int>> hostVia;
     QHash<QString, quint64> hostRttSum;
     QHash<QString, int> hostRttN;
-    for (const Socket &so : s.sockets) {
-        if (so.proto == Proto::Tcp && (so.state == kTcpListen || so.state == kTcpTimeWait))
-            continue;
-        if (so.remotePort == 0 || !so.inode)
-            continue;
+    QHash<QString, QString> keyOfNode;
+    for (int i : tr.outbound) {
+        const Socket &so = s.sockets[i];
+        const QString node = tr.headOf.value(i);
+        const QString key = groupKey(tr, s, node);
+        // An unreadable socket folded onto a relay has no pid of its own; it belongs to the node's process.
+        const int pid = so.pid ? so.pid : tr.nodes.value(node).pid;
+        keyOfNode.insert(node, key);
         rep.totalSockets++;
         if (!so.pid)
             rep.unresolvedSockets++;
-        // A proxy's accepted inbound sockets are the other end of a client's chain.
-        if (auto *m = c.proxyByPid.value(so.pid);
-            m && isLoopback(so.remoteIp) &&
-            (m->listenPorts.contains(so.localPort) || c.listenerPid.value(so.localPort) == so.pid))
-            continue;
-        auto pit = s.procs.constFind(so.pid);
-        const Proc *p = pit != s.procs.cend() ? &*pit : nullptr;
-        QString key =
-            so.pid ? (p && !p->exe.isEmpty() ? p->exe : c.procName(so.pid)) : QStringLiteral("uid:%1").arg(so.uid);
-        if (c.proxyByPid.contains(so.pid))
-            key = QStringLiteral("proxy:%1").arg(so.pid);
         ProcGroup &g = groups[key];
         if (g.key.isEmpty()) {
             g.key = key;
-            g.name = so.pid ? c.procName(so.pid)
-                            : (so.uid == 0 && c.owner && c.owner->apiReadable
-                                   ? QStringLiteral("uid 0 (无权读取, 多为 %1 出站)").arg(c.owner->name)
-                                   : QStringLiteral("uid %1 (无权读取)").arg(so.uid));
-            g.exe = p ? p->exe : QString();
+            g.name = tr.nodes.value(node).label;
+            g.exe = s.procs.value(pid).exe;
         }
-        if (so.pid && !g.pids.contains(so.pid))
-            g.pids.push_back(so.pid);
+        if (pid && !g.pids.contains(pid))
+            g.pids.push_back(pid);
         g.conns++;
         (so.proto == Proto::Tcp ? g.tcp : g.udp)++;
         if (so.proto == Proto::Tcp && so.state == kTcpCloseWait)
@@ -307,61 +179,79 @@ Report analyze(const Snapshot &s, const Thresholds &t) {
         g.retrans += so.retrans;
         if (so.retrans)
             g.socketsWithRetrans++;
-        if (so.rttUs && !isLoopback(so.remoteIp)) {
+        const bool loop = QHostAddress(so.remoteIp).isLoopback();
+        if (so.rttUs && !loop) {
             rttSum[key] += so.rttUs;
             rttN[key]++;
         }
         if (s.intervalS > 0)
             g.rateBps += double(so.deltaBytes) / s.intervalS;
-
-        Resolved r = so.pid ? resolve(c, so) : Resolved{};
-        if (!so.pid) {
-            r.hops = {
-                {QStringLiteral("process"), g.name, QString()},
-                {QStringLiteral("target"), QStringLiteral("%1:%2").arg(so.remoteIp).arg(so.remotePort), QString()}};
-            r.target = r.hops.last().label;
-            r.via = QStringLiteral("?");
-        }
-        Chain &ch = chains[key][hopsKey(r.hops)];
-        if (ch.hops.isEmpty()) {
-            ch.hops = r.hops;
-            ch.rule = r.rule;
-        }
-        ch.conns++;
-        ch.bytes += r.bytes;
-        if (s.intervalS > 0)
-            ch.rateBps += double(so.deltaBytes) / s.intervalS;
-
-        HostRow &h = hosts[r.target];
-        h.host = r.target;
+        const QString target = tr.target.value(i);
+        HostRow &h = hosts[target];
+        h.host = target;
         h.conns++;
         if (!h.procs.contains(g.name))
             h.procs.push_back(g.name);
         h.retrans += so.retrans;
-        hostVia[r.target][r.via]++;
-        if (so.rttUs && !isLoopback(so.remoteIp)) {
-            hostRttSum[r.target] += so.rttUs;
-            hostRttN[r.target]++;
+        hostVia[target][tr.nextOf.value(i)]++;
+        if (so.rttUs && !loop) {
+            hostRttSum[target] += so.rttUs;
+            hostRttN[target]++;
         }
+    }
+    for (const Chain &c : tr.chains) {
+        const QString key = keyOfNode.value(c.head, c.head);
+        ProcGroup &g = groups[key];
+        if (g.key.isEmpty()) { // a source only an API reports: no socket of ours behind it
+            g.key = key;
+            g.name = c.hops.first().label;
+            g.conns = c.conns;
+        }
+        // Processes of one program share a group; the same path from two of them is one row.
+        auto same = std::find_if(g.chains.begin(), g.chains.end(), [&](const Chain &x) {
+            if (x.hops.size() != c.hops.size() || x.status != c.status)
+                return false;
+            for (int i = 0; i < x.hops.size(); ++i)
+                if (x.hops[i].kind != c.hops[i].kind || x.hops[i].label != c.hops[i].label)
+                    return false;
+            return true;
+        });
+        if (same == g.chains.end()) {
+            g.chains.push_back(c);
+            continue;
+        }
+        same->conns += c.conns;
+        same->rateBps += c.rateBps;
+        same->bytes += c.bytes;
+        same->inferred = same->inferred || c.inferred;
     }
     for (auto it = groups.begin(); it != groups.end(); ++it) {
         ProcGroup &g = it.value();
         if (rttN.value(g.key))
             g.avgRttMs = double(rttSum.value(g.key)) / rttN.value(g.key) / 1000.0;
-        for (const Chain &ch : std::as_const(chains[g.key]))
-            g.chains.push_back(ch);
-        std::sort(g.chains.begin(), g.chains.end(), [](const Chain &a, const Chain &b) { return a.conns > b.conns; });
+        // Loops and breaks first: they are what the page is for.
+        std::sort(g.chains.begin(), g.chains.end(), [](const Chain &a, const Chain &b) {
+            auto rank = [](const Chain &c) {
+                return c.status == QLatin1String("loop") ? 0 : c.status == QLatin1String("ok") ? 2 : 1;
+            };
+            return rank(a) != rank(b) ? rank(a) < rank(b) : a.conns > b.conns;
+        });
         rep.groups.push_back(g);
     }
-    // Unreadable owners mix many programs; list them after the programs we can name.
+    // Owners we cannot read mix many programs; list them after the programs we can name.
     std::sort(rep.groups.begin(), rep.groups.end(), [](const ProcGroup &a, const ProcGroup &b) {
         const bool ua = a.key.startsWith(QLatin1String("uid:")), ub = b.key.startsWith(QLatin1String("uid:"));
-        return ua != ub ? ub : a.conns > b.conns;
+        if (ua != ub)
+            return ub;
+        // Programs that head chains before relays that only carry others' (their stats stay listed).
+        if (a.chains.isEmpty() != b.chains.isEmpty())
+            return b.chains.isEmpty();
+        return a.conns > b.conns;
     });
     for (auto it = hosts.begin(); it != hosts.end(); ++it) {
         HostRow h = it.value();
         int best = 0;
-        for (auto v = hostVia[h.host].begin(); v != hostVia[h.host].end(); ++v)
+        for (auto v = hostVia[h.host].cbegin(); v != hostVia[h.host].cend(); ++v)
             if (v.value() > best) {
                 best = v.value();
                 h.via = v.key();
@@ -372,109 +262,53 @@ Report analyze(const Snapshot &s, const Thresholds &t) {
     }
     std::sort(rep.hosts.begin(), rep.hosts.end(), [](const HostRow &a, const HostRow &b) { return a.conns > b.conns; });
 
-    // Proxy cores.
-    if (c.owner && c.owner->apiReadable) {
-        rep.mihomoDirectRule = 0;
-        for (const MihomoRule &r : c.owner->rules)
-            if (r.type.startsWith(QLatin1String("ProcessName")) && r.payload == QLatin1String("mihomo") &&
-                r.proxy == QLatin1String("DIRECT"))
-                rep.mihomoDirectRule = 1;
+    // Relays: TUN holders, and processes other processes connect to that pass traffic on (they have
+    // outbound links of their own) or answer a controller API. A local service that only answers is a tail.
+    QHash<int, const ProxyApi *> apis;
+    for (const ProxyApi &m : s.apis)
+        apis.insert(m.pid, &m);
+    QSet<int> relayPids;
+    for (auto it = tr.inbound.cbegin(); it != tr.inbound.cend(); ++it) {
+        const int pid = tr.nodes.value(it.key()).pid;
+        if (pid && (!tr.out.value(it.key()).isEmpty() || apis.contains(pid)))
+            relayPids.insert(pid);
     }
-    for (const MihomoInstance &m : s.proxies) {
+    for (const TunDevice &d : s.tuns)
+        if (d.ownerPid)
+            relayPids.insert(d.ownerPid);
+    QList<int> relayList(relayPids.begin(), relayPids.end());
+    std::sort(relayList.begin(), relayList.end());
+    for (int pid : relayList) {
+        const QString node = QStringLiteral("pid:%1").arg(pid);
         ProxySummary ps;
-        ps.pid = m.pid;
-        ps.name = m.name;
-        ps.controller = m.controller;
-        ps.apiReadable = m.apiReadable;
-        ps.mode = m.mode;
-        ps.tun = m.tunEnabled ? m.tunDevice : QString();
-        ps.conns = m.apiReadable ? int(m.conns.size()) : 0;
-        ps.cpuPct = s.procs.value(m.pid).cpuPct;
-        ps.rateBps = m.rateBps;
-        ps.ruleCount = m.ruleCount;
-        if (ps.rateBps < 0 && s.intervalS > 0) {
-            double sum = 0;
-            for (const Socket &so : s.sockets)
-                if (so.pid == m.pid)
-                    sum += double(so.deltaBytes);
-            ps.rateBps = sum / s.intervalS;
+        ps.pid = pid;
+        ps.name = tr.nodes.value(node).label;
+        ps.inbound = tr.inbound.value(node);
+        ps.cpuPct = s.procs.value(pid).cpuPct;
+        if (const ProxyApi *m = apis.value(pid)) {
+            ps.controller = m->controller;
+            ps.apiReadable = m->apiReadable;
+            ps.mode = m->mode;
+            ps.conns = m->apiReadable ? int(m->conns.size()) : 0;
+            ps.rateBps = m->rateBps;
         }
-        if (&m != c.owner && c.tunCaptures && !c.exempt(m.pid) &&
-            (c.capturedCount.value(m.pid) || (!c.owner->apiReadable)))
-            ps.capturedBy = c.tun->name;
+        for (const TunDevice &d : s.tuns)
+            if (d.ownerPid == pid)
+                ps.tun = d.name;
+        double sum = 0;
+        for (const Link &l : tr.out.value(node)) {
+            sum += l.rateBps;
+            if (l.step.kind == Step::Tun && l.step.to != node)
+                ps.capturedBy = l.step.iface;
+            if (!ps.apiReadable)
+                ps.conns += int(l.sockets.size());
+        }
+        if (ps.rateBps < 0 && s.intervalS > 0)
+            ps.rateBps = sum;
         rep.proxies.push_back(ps);
     }
-
-    // Warnings, most serious first.
-    for (const ProxySummary &ps : std::as_const(rep.proxies)) {
-        if (ps.capturedBy.isEmpty())
-            continue;
-        const int n = c.capturedCount.value(ps.pid);
-        const QString oc = c.capturedChain.value(ps.pid);
-        QString rule;
-        if (rep.mihomoDirectRule == 0)
-            rule = QStringLiteral("运行中的 %1 规则里没有 PROCESS-NAME,mihomo,DIRECT (共 %2 条规则), 写进 Merge "
-                                  "的那条还没生效: 需要在 Verge 里重新应用订阅/配置.")
-                       .arg(c.owner->name)
-                       .arg(c.owner->ruleCount);
-        else if (rep.mihomoDirectRule == 1)
-            rule = QStringLiteral("规则 PROCESS-NAME,mihomo,DIRECT 已在运行中的规则里, 但这些连接仍被代理: 检查 "
-                                  "find-process-mode 或进程名是否为 mihomo.");
-        rep.warnings.push_back(
-            {QStringLiteral("proxy_over_proxy"),
-             QStringLiteral("high"),
-             QStringLiteral("代理套代理: %1 (pid %2) 的出站又被 %3 的 TUN 接管")
-                 .arg(ps.name)
-                 .arg(ps.pid)
-                 .arg(c.owner->name),
-             QStringLiteral("%1 (pid %2) 连接自己的上游节点时, 流量被 TUN 设备 %3 截获, %4 再把它送进 %5. "
-                            "结果是同一条连接先过 %4 的节点, 再到 %1 自己的节点, 两层代理: 延迟叠加, "
-                            "任一层断开或超时网站就会被重置. 当前有 %6 条这样的连接 (另有 %7 条按规则直连). %8")
-                 .arg(ps.name)
-                 .arg(ps.pid)
-                 .arg(c.tun->name, c.owner->name, oc.isEmpty() ? QStringLiteral("节点") : oc)
-                 .arg(n)
-                 .arg(c.capturedDirect.value(ps.pid))
-                 .arg(rule),
-             {ps.pid, c.owner->pid}});
-    }
-    // Loops: a core that receives its own traffic back through the TUN.
-    if (c.owner) {
-        int self = 0;
-        for (const MihomoConn &k : c.owner->conns)
-            if (k.inbound.contains(QLatin1String("TUN")) && c.matchesProc(k, c.owner->pid))
-                self++;
-        if (self)
-            rep.warnings.push_back({QStringLiteral("loop"),
-                                    QStringLiteral("high"),
-                                    QStringLiteral("回环: %1 自己的出站回到了自己的 TUN").arg(c.owner->name),
-                                    QStringLiteral("%1 条连接从 %2 发出后又被 TUN %3 收回, 形成循环, 会耗尽连接并拖垮 "
-                                                   "CPU. 通常是 auto-detect-interface 或 routing-mark 失效.")
-                                        .arg(self)
-                                        .arg(c.owner->name, c.tun->name),
-                                    {c.owner->pid}});
-    }
-    for (const MihomoInstance &m : s.proxies) {
-        // A non-owner core whose client traffic comes from another core's listener and goes back: chain revisits a
-        // proxy.
-        for (const MihomoConn &k : m.conns) {
-            QSet<QString> seen;
-            for (const QString &h : k.chains)
-                if (seen.contains(h)) {
-                    rep.warnings.push_back(
-                        {QStringLiteral("loop"),
-                         QStringLiteral("medium"),
-                         QStringLiteral("回环: %1 的代理链重复经过 %2").arg(m.name, h),
-                         QStringLiteral("到 %1 的连接链路是 %2, 同一节点出现两次.").arg(k.host, chainText(k.chains)),
-                         {m.pid}});
-                    goto nextCore;
-                } else {
-                    seen.insert(h);
-                }
-        }
-    nextCore:;
-    }
-    addTrafficWarnings(rep, s, t, c.owner);
+    chainWarnings(rep, tr, s);
+    addTrafficWarnings(rep, s, t);
     return rep;
 }
 

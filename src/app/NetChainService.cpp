@@ -20,8 +20,10 @@ NetChainService::~NetChainService() {
 
 QVariant NetChainService::gather() {
     // Same document as `hx-top --json net chains`, so the page and the CLI never disagree.
-    hx::netchain::Snapshot snap = sampler_->sample();
-    if (!sampler_->lastError().isEmpty())
+    // HX_TOP_NETCHAIN_REPLAY=<snapshot.json> (from `net chains --snapshot-out`) replays a recording, for screenshots.
+    static const QString replay = qEnvironmentVariable("HX_TOP_NETCHAIN_REPLAY");
+    hx::netchain::Snapshot snap = replay.isEmpty() ? sampler_->sample() : hx::netchain::loadSnapshot(replay);
+    if (replay.isEmpty() && !sampler_->lastError().isEmpty())
         throw std::runtime_error(sampler_->lastError().toStdString());
     const std::string json = hx::netchain::reportJson(hx::netchain::analyze(snap), nics_->sample());
     return QJsonDocument::fromJson(QByteArray::fromStdString(json)).toVariant();

@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <cstring>
 #include <linux/fib_rules.h>
+#include <linux/if_addr.h>
 #include <linux/inet_diag.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
@@ -113,8 +114,14 @@ bool dumpFamily(int fd, int family, int proto, QList<Socket> &out, QString *erro
             s.remotePort = ntohs(m->id.idiag_dport);
             s.inode = m->idiag_inode;
             s.uid = m->idiag_uid;
+            s.boundIf = int(m->id.idiag_if);
             int alen = static_cast<int>(h->nlmsg_len - NLMSG_LENGTH(sizeof(*m)));
             for (auto *a = reinterpret_cast<const rtattr *>(m + 1); RTA_OK(a, alen); a = RTA_NEXT(a, alen)) {
+                if (a->rta_type == INET_DIAG_MARK && RTA_PAYLOAD(a) >= sizeof(quint32)) {
+                    s.mark = *static_cast<const quint32 *>(RTA_DATA(a));
+                    s.markKnown = true;
+                    continue;
+                }
                 if (a->rta_type != INET_DIAG_INFO)
                     continue;
                 tcp_info ti{};
@@ -168,6 +175,9 @@ bool dumpRouteRules(QList<RouteRule> &out, QString *error) {
                     return;
                 auto *f = static_cast<const fib_rule_hdr *>(NLMSG_DATA(h));
                 RouteRule r;
+                r.family = family == AF_INET ? 4 : 6;
+                r.srcLen = f->src_len;
+                r.dstLen = f->dst_len;
                 r.table = f->table;
                 r.action = f->action;
                 r.invert = f->flags & FIB_RULE_INVERT;
@@ -180,9 +190,22 @@ bool dumpRouteRules(QList<RouteRule> &out, QString *error) {
                     case FRA_FWMARK: r.fwmark = *static_cast<const quint32 *>(d); break;
                     case FRA_FWMASK: r.fwmask = *static_cast<const quint32 *>(d); break;
                     case FRA_IIFNAME: r.iif = QString::fromLocal8Bit(static_cast<const char *>(d)); break;
+                    case FRA_OIFNAME: r.oif = QString::fromLocal8Bit(static_cast<const char *>(d)); break;
+                    case FRA_SRC: r.src = ipText(family, d); break;
+                    case FRA_DST: r.dst = ipText(family, d); break;
+                    case FRA_GOTO: r.gotoPriority = *static_cast<const quint32 *>(d); break;
+                    case FRA_SUPPRESS_PREFIXLEN: r.suppressPrefixlen = *static_cast<const int *>(d); break;
+                    case FRA_DPORT_RANGE: {
+                        auto *pr = static_cast<const fib_rule_port_range *>(d);
+                        r.dportLo = pr->start;
+                        r.dportHi = pr->end;
+                        break;
+                    }
                     default: break;
                     }
                 }
+                if (r.fwmark && !r.fwmask)
+                    r.fwmask = 0xffffffffu;
                 out.push_back(r);
             },
             error);
@@ -192,8 +215,8 @@ bool dumpRouteRules(QList<RouteRule> &out, QString *error) {
     return true;
 }
 
-QList<DefaultRoute> dumpDefaultRoutes() {
-    QList<DefaultRoute> out;
+QList<Route> dumpRoutes() {
+    QList<Route> out;
     NlSocket nl(NETLINK_ROUTE);
     if (nl.fd() < 0)
         return out;
@@ -212,22 +235,24 @@ QList<DefaultRoute> dumpDefaultRoutes() {
                 if (h->nlmsg_type != RTM_NEWROUTE)
                     return;
                 auto *rt = static_cast<const rtmsg *>(NLMSG_DATA(h));
-                if (rt->rtm_dst_len != 0)
-                    return;
-                DefaultRoute d;
+                Route d;
                 d.family = family == AF_INET ? 4 : 6;
                 d.table = rt->rtm_table;
+                d.dstLen = rt->rtm_dst_len;
+                d.type = rt->rtm_type;
                 int alen = static_cast<int>(RTM_PAYLOAD(h));
                 for (auto *a = RTM_RTA(rt); RTA_OK(a, alen); a = RTA_NEXT(a, alen)) {
                     const void *v = RTA_DATA(a);
                     switch (a->rta_type) {
                     case RTA_TABLE: d.table = *static_cast<const quint32 *>(v); break;
-                    case RTA_OIF: d.ifindex = *static_cast<const int *>(v); break;
+                    case RTA_OIF: d.oif = *static_cast<const int *>(v); break;
                     case RTA_PRIORITY: d.metric = *static_cast<const quint32 *>(v); break;
-                    case RTA_GATEWAY: {
-                        char buf[INET6_ADDRSTRLEN] = {};
-                        if (inet_ntop(family, v, buf, sizeof buf))
-                            d.gateway = QString::fromLatin1(buf);
+                    case RTA_DST: d.dst = ipText(family, v); break;
+                    case RTA_GATEWAY: d.gateway = ipText(family, v); break;
+                    case RTA_MULTIPATH: {
+                        auto *nh = static_cast<const rtnexthop *>(v);
+                        if (!d.oif && RTA_PAYLOAD(a) >= sizeof(rtnexthop))
+                            d.oif = nh->rtnh_ifindex;
                         break;
                     }
                     default: break;
@@ -240,11 +265,59 @@ QList<DefaultRoute> dumpDefaultRoutes() {
     return out;
 }
 
-QList<quint32> defaultRouteTablesVia(int ifindex) {
+QList<DefaultRoute> defaultRoutes(const QList<Route> &routes) {
+    QList<DefaultRoute> out;
+    for (const Route &r : routes)
+        if (r.dstLen == 0 && r.type == RTN_UNICAST)
+            out.push_back({r.family, r.table, r.oif, r.gateway, r.metric});
+    return out;
+}
+
+QList<DefaultRoute> dumpDefaultRoutes() {
+    return defaultRoutes(dumpRoutes());
+}
+
+QList<IfAddr> dumpAddrs(QHash<int, QList<IfAddr>> &byIndex) {
+    QList<IfAddr> all;
+    NlSocket nl(NETLINK_ROUTE);
+    if (nl.fd() < 0)
+        return all;
+    for (int family : {AF_INET, AF_INET6}) {
+        struct {
+            nlmsghdr nlh;
+            ifaddrmsg ifa;
+        } req{};
+        req.nlh.nlmsg_len = sizeof req;
+        req.nlh.nlmsg_type = RTM_GETADDR;
+        req.nlh.nlmsg_flags = NLM_F_REQUEST | NLM_F_DUMP;
+        req.ifa.ifa_family = static_cast<__u8>(family);
+        dumpRequest(
+            nl.fd(), &req, sizeof req,
+            [&](const nlmsghdr *h) {
+                if (h->nlmsg_type != RTM_NEWADDR)
+                    return;
+                auto *ifa = static_cast<const ifaddrmsg *>(NLMSG_DATA(h));
+                IfAddr a;
+                a.prefix = ifa->ifa_prefixlen;
+                int alen = static_cast<int>(IFA_PAYLOAD(h));
+                for (auto *r = IFA_RTA(ifa); RTA_OK(r, alen); r = RTA_NEXT(r, alen))
+                    if (r->rta_type == IFA_LOCAL || (r->rta_type == IFA_ADDRESS && a.ip.isEmpty()))
+                        a.ip = ipText(family, RTA_DATA(r));
+                if (a.ip.isEmpty())
+                    return;
+                byIndex[int(ifa->ifa_index)].push_back(a);
+                all.push_back(a);
+            },
+            nullptr);
+    }
+    return all;
+}
+
+QList<quint32> defaultRouteTablesVia(int ifindex, const QList<Route> &routes) {
     QList<quint32> tables;
     if (ifindex <= 0)
         return tables;
-    for (const DefaultRoute &d : dumpDefaultRoutes())
+    for (const DefaultRoute &d : defaultRoutes(routes))
         if (d.ifindex == ifindex && !tables.contains(d.table))
             tables.push_back(d.table);
     return tables;

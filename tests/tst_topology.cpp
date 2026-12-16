@@ -1,6 +1,7 @@
 #include "core/netchain/analyze.h"
 #include "core/netchain/json.h"
 #include "core/netchain/topology.h"
+#include "netchain_machine.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -9,16 +10,11 @@
 #include <QSet>
 #include <QTest>
 
+#include <algorithm>
+
 using namespace hx::netchain;
 
 namespace {
-
-Snapshot loadFixture(const char *name) {
-    QFile f(QStringLiteral(NETCHAIN_FIXTURES "/") + QLatin1String(name));
-    if (!f.open(QIODevice::ReadOnly))
-        qFatal("fixture %s missing", name);
-    return snapshotFromJson(QJsonDocument::fromJson(f.readAll()).object());
-}
 
 Nic nic(const QString &name, const QString &kind, int ifindex, bool carrier, double rx, double tx,
         const QStringList &addrs = {}, const QString &master = {}) {
@@ -37,7 +33,7 @@ Nic nic(const QString &name, const QString &kind, int ifindex, bool carrier, dou
     return n;
 }
 
-// The machine the fixture was recorded on: Wi-Fi up, cable unplugged, Verge's TUN, one idle docker bridge.
+// The fixture machine's interfaces: Wi-Fi up, cable unplugged, the TUN, one idle bridge with a port.
 QList<Nic> machineNics() {
     return {nic(QStringLiteral("wlo1"), QStringLiteral("wifi"), 3, true, 120000, 30000,
                 {QStringLiteral("192.168.5.189/24")}),
@@ -61,7 +57,7 @@ QList<DefaultRoute> machineRoutes() {
 }
 
 Topology machine(const TopoLimits &lim = {}) {
-    const Snapshot s = loadFixture("verge-tun-captures.json");
+    const Snapshot s = fixture::machine();
     return buildTopology(s, analyze(s), machineNics(), machineRoutes(), lim);
 }
 
@@ -92,9 +88,9 @@ private slots:
     void flowRunsLeftToRight() {
         const Topology t = machine();
         const TopoNode *botark = nodeByLabel(t, QStringLiteral("botark"));
-        const TopoNode *proxy = nodeByLabel(t, QStringLiteral("BotArk mihomo"));
+        const TopoNode *proxy = nodeByLabel(t, QStringLiteral("mihomo ← botark"));
         const TopoNode *tun = nodeById(t, QStringLiteral("if:Mihomo"));
-        const TopoNode *verge = nodeByLabel(t, QStringLiteral("Verge mihomo"));
+        const TopoNode *verge = nodeByLabel(t, QStringLiteral("verge-mihomo"));
         const TopoNode *wifi = nodeById(t, QStringLiteral("if:wlo1"));
         const TopoNode *gw = nodeById(t, QStringLiteral("gw:192.168.5.1"));
         const TopoNode *inet = nodeById(t, QStringLiteral("internet"));
@@ -110,7 +106,7 @@ private slots:
 
     void proxyOverProxyIsALoopWire() {
         const Topology t = machine();
-        const TopoNode *proxy = nodeByLabel(t, QStringLiteral("BotArk mihomo"));
+        const TopoNode *proxy = nodeByLabel(t, QStringLiteral("mihomo ← botark"));
         QVERIFY(proxy);
         const TopoEdge *e = edgeOf(t, proxy->id, QStringLiteral("if:Mihomo"));
         QVERIFY(e);
@@ -118,13 +114,53 @@ private slots:
         QVERIFY(proxy->warn);
         QVERIFY(nodeById(t, QStringLiteral("if:Mihomo"))->warn);
         // The core that owns the TUN receives it and is not itself flagged.
-        const TopoNode *verge = nodeByLabel(t, QStringLiteral("Verge mihomo"));
+        const TopoNode *verge = nodeByLabel(t, QStringLiteral("verge-mihomo"));
         QVERIFY(!verge->warn);
         const TopoEdge *in = edgeOf(t, QStringLiteral("if:Mihomo"), verge->id);
         QVERIFY(in);
         QCOMPARE(in->bps, 7000.0);
         QVERIFY(!in->loop);
         QVERIFY(!t.warnings.isEmpty());
+    }
+
+    // The root core's own sockets are unreadable and folded onto it: still one node, the relay.
+    void foldedRootCoreIsOneNode() {
+        const Topology t = machine();
+        int verge = 0;
+        for (const TopoNode &n : t.nodes)
+            if (n.label == QLatin1String("verge-mihomo")) {
+                verge++;
+                QCOMPARE(n.kind, QStringLiteral("proxy"));
+            }
+        QCOMPARE(verge, 1);
+    }
+
+    // A local service that only answers (an editor's server, a dev server) is a program, not a relay.
+    // A relay passes traffic on, answers a controller API or holds a TUN.
+    void localServiceIsNotARelay() {
+        Snapshot s = fixture::machine();
+        s.procs.insert(700, fixture::proc(700, "code"));
+        s.procs.insert(710, fixture::proc(710, "hxb"));
+        s.sockets << fixture::listener(700, 1000, "127.0.0.1", 3000);
+        fixture::pair(s, 710, 47000, 700, 1000, 3000);
+        // the user core keeps its controller but its own outbound is gone
+        s.sockets.erase(
+            std::remove_if(s.sockets.begin(), s.sockets.end(),
+                           [](const Socket &so) { return so.pid == fixture::kPxyCore && so.localPort == 46000; }),
+            s.sockets.end());
+        const Report r = analyze(s);
+        QSet<int> relays;
+        for (const ProxySummary &ps : r.proxies)
+            relays.insert(ps.pid);
+        QVERIFY(!relays.contains(700));
+        QVERIFY(relays.contains(fixture::kBotarkCore)); // passes traffic on, no controller
+        QVERIFY(relays.contains(fixture::kPxyCore));    // controller only
+        QVERIFY(relays.contains(fixture::kVerge));      // TUN holder
+        const Topology t = buildTopology(s, r, machineNics(), machineRoutes());
+        QVERIFY(!nodeById(t, QStringLiteral("proxy:700")));
+        const TopoNode *hxb = nodeByLabel(t, QStringLiteral("hxb"));
+        QVERIFY(hxb);
+        QVERIFY(edgeOf(t, hxb->id, QStringLiteral("if:lo")));
     }
 
     void linkStateAndRates() {
@@ -137,19 +173,17 @@ private slots:
         QVERIFY(cable);
         QVERIFY(!cable->up);
         QCOMPARE(cable->state, QStringLiteral("无载波"));
-        // Docker's bridges share one node; bridge ports never become nodes.
+        // Bridges without a link fold into one idle node, whatever their names; ports never become nodes.
         QVERIFY(!nodeById(t, QStringLiteral("if:docker0")));
+        QVERIFY(!nodeById(t, QStringLiteral("if:virbr0")));
         QVERIFY(!nodeById(t, QStringLiteral("if:veth1")));
-        const TopoNode *idle = nodeById(t, QStringLiteral("if:docker"));
+        const TopoNode *idle = nodeById(t, QStringLiteral("if:idle-bridges"));
         QVERIFY(idle && !idle->up);
         const TopoEdge *fwd = edgeOf(t, idle->id, QStringLiteral("if:wlo1"));
         QVERIFY(fwd && !fwd->up);
-        // Other bridges without a link fold into one idle node.
-        QVERIFY(!nodeById(t, QStringLiteral("if:virbr0")));
-        QVERIFY(nodeById(t, QStringLiteral("if:idle-bridges")));
         // A program talking to a proxy port: a live wire with the kernel's byte rate.
-        const TopoNode *botark = nodeByLabel(t, QStringLiteral("botark"));
-        const TopoEdge *toVerge = edgeOf(t, botark->id, nodeByLabel(t, QStringLiteral("Verge mihomo"))->id);
+        const TopoNode *firefox = nodeByLabel(t, QStringLiteral("firefox"));
+        const TopoEdge *toVerge = edgeOf(t, firefox->id, nodeByLabel(t, QStringLiteral("verge-mihomo"))->id);
         QVERIFY(toVerge && toVerge->up);
         QVERIFY(toVerge->conns > 0);
         QVERIFY(toVerge->bps > 0);
@@ -198,10 +232,10 @@ private slots:
 
     void replayWithoutInterfaces() {
         // `net topology --snapshot-in` has no interface list: the TUN still comes from the snapshot.
-        const Snapshot s = loadFixture("verge-tun-captures.json");
+        const Snapshot s = fixture::machine();
         const Topology t = buildTopology(s, analyze(s), {}, {});
         QVERIFY(nodeById(t, QStringLiteral("if:Mihomo")));
-        QVERIFY(edgeOf(t, nodeByLabel(t, QStringLiteral("BotArk mihomo"))->id, QStringLiteral("if:Mihomo")));
+        QVERIFY(edgeOf(t, nodeByLabel(t, QStringLiteral("mihomo ← botark"))->id, QStringLiteral("if:Mihomo")));
     }
 };
 

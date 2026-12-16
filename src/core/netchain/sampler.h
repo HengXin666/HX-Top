@@ -16,11 +16,11 @@ public:
     QString lastError() const { return error_; }
 
 private:
-    void readTuns(Snapshot &s);
+    void readRouting(Snapshot &s);
     ProcMap map_;
     QHash<quint64, quint64> prevBytes_;
     QHash<int, quint64> prevTotals_;
-    QHash<int, bool> isCore_; // pid -> is a mihomo core, decided once per pid
+    QHash<int, QStringList> apiCandidates_; // pid -> controllers its command line or config names, once per pid
     SnmpDelta prevSnmp_;
     bool haveSnmp_ = false;
     QElapsedTimer clock_;

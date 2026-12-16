@@ -31,15 +31,25 @@ Item {
     function hopColor(kind) {
         switch (kind) {
         case "process": return Theme.pinkInk
-        case "proxy": return Theme.violet
+        case "local": return Theme.violet
         case "tun": return Theme.sky
-        case "node": return Theme.polka
-        case "direct": return Theme.good
-        case "target": return Theme.brown
+        case "iface": return Theme.polka
+        case "internet": return Theme.good
+        case "lan": return Theme.brown
+        case "unknown": return Theme.danger
         default: return Theme.textDim
         }
     }
     function sevColor(s) { return s === "high" ? Theme.danger : s === "medium" ? Theme.warn : Theme.sky }
+    // One line under a chain: how it ends, and whether a hop was inferred.
+    function chainEnd(c) {
+        if (c.status === "loop")
+            return "回环: 回到 " + c.loop.returnsTo.label + (c.loop.returnsTo.pid ? " (pid " + c.loop.returnsTo.pid + ")" : "")
+                   + ", 环路 " + c.loop.cycle.join(" → ")
+        if (c.status === "broken")
+            return "断开: 走到 " + c.broken.lastHop.label + " 为止, " + c.broken.detail
+        return ""
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -52,7 +62,7 @@ Item {
                 ? (topo.item && topo.item.nodeCount ? topo.item.nodeCount + " 个节点 · " + topo.item.edgeCount + " 条连线 · "
                    + (topo.item.d.totalSockets || 0) + " 条连接 · 每 1 秒刷新" : "正在读取网卡和连接…")
                 : d.totalSockets === undefined ? "正在读取连接…"
-                : d.totalSockets + " 条连接 · " + (d.proxies ? d.proxies.length : 0) + " 个代理核心 · 每 2 秒刷新"
+                : d.totalSockets + " 条连接 · " + (d.proxies ? d.proxies.length : 0) + " 个中转 · 每 2 秒刷新"
         }
 
         Row {
@@ -106,14 +116,17 @@ Item {
                     spacing: 12
                     Repeater {
                         model: {
-                            const tun = (d.tuns || []).find(t => t.capturesLocal)
-                            const caps = (d.proxies || []).filter(p => p.capturedBy).length
+                            const tun = (d.tuns || []).find(t => t.ownerPid)
+                            const holder = tun ? (d.proxies || []).find(p => p.pid === tun.ownerPid) : null
+                            const over = (d.warnings || []).filter(w => w.kind === "proxy_over_proxy" && w.severity === "high").length
+                            const chains = d.chains || []
+                            const loops = chains.filter(c => c.status === "loop").length
+                            const broken = chains.filter(c => c.status === "broken").length
                             return [
                                 { k: "连接", v: d.totalSockets === undefined ? "–" : String(d.totalSockets), sub: (d.unresolvedSockets || 0) + " 条属主无权读取", c: Theme.pinkInk },
-                                { k: "TUN", v: tun ? tun.name : "无", sub: tun ? "接管本机出站, 路由表 " + tun.routeTables.join(",") : "没有截获本机流量的 TUN", c: Theme.sky },
-                                { k: "代理套代理", v: String(caps), sub: caps ? "个代理核心的出站被 TUN 再次代理" : "没有", c: caps ? Theme.danger : Theme.good },
-                                { k: "mihomo 直连规则", v: d.mihomoDirectRule === null || d.mihomoDirectRule === undefined ? "?" : (d.mihomoDirectRule ? "已生效" : "未生效"),
-                                  sub: "PROCESS-NAME,mihomo,DIRECT", c: d.mihomoDirectRule ? Theme.good : Theme.warn }
+                                { k: "TUN", v: tun ? tun.name : "无", sub: tun ? "由 " + (holder ? holder.name : "pid " + tun.ownerPid) + " 持有 (" + (tun.ownerVia === "fd" ? "读到 fd" : "控制接口报告") + ")" : "没有被进程持有的 TUN", c: Theme.sky },
+                                { k: "代理套代理", v: String(over), sub: over ? "处两层代理叠加" : "没有", c: over ? Theme.danger : Theme.good },
+                                { k: "链路", v: String(chains.length), sub: loops || broken ? loops + " 条回环 · " + broken + " 条断开" : "都从进程走到了尽头", c: loops ? Theme.danger : broken ? Theme.warn : Theme.good }
                             ]
                         }
                         delegate: Card {
@@ -225,13 +238,18 @@ Item {
                                                 height: 22
                                                 width: Math.min(pillText.implicitWidth + 16, 340)
                                                 radius: 11
+                                                // the hop a loop returns to, and the repeat at its end, share the warn ring
+                                                readonly property bool cycleEnd: flow.modelData.status === "loop"
+                                                    && (index === flow.modelData.loop.returnsToIndex || index === flow.modelData.hops.length - 1)
                                                 color: page.tint(page.hopColor(modelData.kind), Theme.dark ? 0.16 : 0.10)
-                                                border.color: page.tint(page.hopColor(modelData.kind), 0.55)
+                                                border.color: cycleEnd ? Theme.danger
+                                                    : page.tint(page.hopColor(modelData.kind), modelData.inferred ? 0.25 : 0.55)
+                                                border.width: cycleEnd ? 2 : 1
                                                 Text {
                                                     id: pillText
                                                     anchors.centerIn: parent
                                                     width: Math.min(implicitWidth, 324)
-                                                    text: modelData.label
+                                                    text: (modelData.inferred ? "≈ " : "") + modelData.label
                                                     elide: Text.ElideMiddle
                                                     color: page.hopColor(modelData.kind)
                                                     font.pixelSize: 11
@@ -240,12 +258,21 @@ Item {
                                         }
                                     }
                                     Text {
-                                        text: "× " + flow.modelData.conns + (flow.modelData.rule ? "  ·  " + flow.modelData.rule : "")
+                                        text: "× " + flow.modelData.conns + (flow.modelData.inferred ? "  ·  含推断" : "")
+                                              + (flow.modelData.rule ? "  ·  " + flow.modelData.rule : "")
                                         color: Theme.textFaint
                                         font.pixelSize: 11
                                         font.family: Theme.monoFamily
                                         height: 22
                                         verticalAlignment: Text.AlignVCenter
+                                    }
+                                    Text {
+                                        visible: flow.modelData.status !== "ok"
+                                        width: parent.width
+                                        text: page.chainEnd(flow.modelData)
+                                        color: flow.modelData.status === "loop" ? Theme.danger : Theme.warn
+                                        font.pixelSize: 12
+                                        wrapMode: Text.Wrap
                                     }
                                 }
                             }

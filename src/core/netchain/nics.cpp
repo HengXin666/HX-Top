@@ -20,8 +20,11 @@ QByteArray readText(const QString &path) {
     return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed() : QByteArray();
 }
 
-QString kindOf(const QDir &dev, const QString &name) {
-    if (name == QLatin1String("lo"))
+} // namespace
+
+QString ifaceKind(const QDir &dev, const QString &name) {
+    Q_UNUSED(name);
+    if (readText(dev.filePath(QStringLiteral("flags"))).toUInt(nullptr, 16) & 0x8) // IFF_LOOPBACK
         return QStringLiteral("loopback");
     if (QFile::exists(dev.filePath(QStringLiteral("tun_flags"))))
         return QStringLiteral("tun");
@@ -37,8 +40,6 @@ QString kindOf(const QDir &dev, const QString &name) {
     return QStringLiteral("virtual");
 }
 
-} // namespace
-
 QList<Nic> NicSampler::sample() {
     const double dt = clock_.isValid() ? clock_.restart() / 1000.0 : (clock_.start(), 0.0);
     QList<Nic> out;
@@ -53,7 +54,7 @@ QList<Nic> NicSampler::sample() {
         const QDir dev(net.filePath(name));
         Nic n;
         n.name = name;
-        n.kind = kindOf(dev, name);
+        n.kind = ifaceKind(dev, name);
         QFile flags(dev.filePath(QStringLiteral("flags")));
         if (flags.open(QIODevice::ReadOnly))
             n.up = flags.readAll().trimmed().toUInt(nullptr, 16) & 0x1;

@@ -40,10 +40,10 @@ int runNetCli(hx::cli::Args args, bool) {
     Snapshot snap;
     QList<Nic> nics;
     if (!snapIn.isEmpty()) {
-        QFile f(snapIn);
-        if (!f.open(QIODevice::ReadOnly))
+        bool ok = false;
+        snap = loadSnapshot(snapIn, &ok);
+        if (!ok)
             throw hx::cli::UsageError("cannot read " + snapIn.toStdString());
-        snap = snapshotFromJson(QJsonDocument::fromJson(f.readAll()).object());
     } else {
         // Two samples: rates (bytes, CPU, resets) need an interval.
         Sampler sampler;
