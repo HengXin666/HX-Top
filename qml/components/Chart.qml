@@ -1,4 +1,5 @@
-// Line chart over the last 85 samples of Hx history; lines: [{key, series, main}], drawn with Canvas only on tick
+// Line chart over the last `points` (85) samples of Hx history, drawn with Canvas only on tick and only while visible.
+// lines: [{key, series or color, main, fill}]; marks: [{v, color}] dashed level lines (e.g. the high threshold)
 import QtQuick
 import HXTop
 
@@ -8,7 +9,9 @@ Item {
     // fixed top of the scale, or 0 to follow the largest value
     property real max: 100
     property bool showGrid: true
-    readonly property int points: 85
+    property var marks: []
+    property real lineWidth: 2
+    property int points: 85
 
     Canvas {
         id: canvas
@@ -28,30 +31,40 @@ Item {
                 }
                 ctx.setLineDash([])
             }
-            const data = chart.lines.map(l => Hx.series(l.key))
+            const data = chart.lines.map(l => Hx.series(l.key).slice(-chart.points))
             let top = chart.max
             if (top <= 0) {
                 top = 1
                 for (const d of data) for (const v of d) top = Math.max(top, v)
                 top *= 1.15
             }
+            ctx.setLineDash([4, 4])
+            ctx.lineWidth = 1
+            for (const m of chart.marks) {
+                const y = Math.round(h - Math.min(m.v / top, 1) * (h - 2) - 1) + 0.5
+                ctx.strokeStyle = m.color
+                ctx.globalAlpha = 0.7
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke()
+            }
+            ctx.globalAlpha = 1
+            ctx.setLineDash([])
             const step = w / (chart.points - 1)
             for (let k = 0; k < chart.lines.length; ++k) {
                 const l = chart.lines[k], d = data[k]
                 if (!d.length)
                     continue
-                const color = Theme.series[l.series] || Theme.pink
+                const color = l.color || Theme.series[l.series] || Theme.pink
                 const x0 = w - (d.length - 1) * step
                 ctx.beginPath()
                 for (let i = 0; i < d.length; ++i) {
                     const x = x0 + i * step, y = h - Math.min(d[i] / top, 1) * (h - 2) - 1
                     i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)
                 }
-                ctx.lineWidth = l.main ? 2 : 1.5
+                ctx.lineWidth = l.main ? chart.lineWidth : chart.lineWidth * 0.75
                 ctx.strokeStyle = color
                 ctx.globalAlpha = l.main ? 1 : 0.75
                 ctx.stroke()
-                if (l.main) {
+                if (l.fill ?? l.main) {
                     ctx.lineTo(w, h); ctx.lineTo(x0, h); ctx.closePath()
                     ctx.fillStyle = color
                     ctx.globalAlpha = Theme.dark ? 0.16 : 0.12
@@ -70,4 +83,5 @@ Item {
         function onDarkChanged() { canvas.requestPaint() }
     }
     onLinesChanged: canvas.requestPaint()
+    onVisibleChanged: if (visible) canvas.requestPaint()
 }

@@ -1,5 +1,6 @@
 // The window: frameless and rounded, profile sidebar on the left, the sheet with the current page on the right.
 // Its size never follows content: pages fill the sheet and elide or scroll inside it
+import QtCore
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -32,6 +33,11 @@ ApplicationWindow {
     readonly property bool hiddenNow: !visible || visibility === Window.Minimized || visibility === Window.Hidden
     // pages bind their services' `active` to this: shown, not minimized
     readonly property bool pageShown: !hiddenNow
+
+    // the rail state survives restarts; HX_TOP_SIDEBAR_DEMO=collapsed|expanded sets it without saving (screenshots)
+    Settings { id: ui; location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/hx-top/ui.ini"; property bool sidebarCollapsed: false }
+    readonly property string sidebarDemo: AppInfo.demo("sidebar")
+    readonly property bool sidebarCollapsed: sidebarDemo !== "" ? sidebarDemo === "collapsed" : ui.sidebarCollapsed
 
     function navigate(id) { pageId = id }
     function toggleMaximized() { maximized ? showNormal() : showMaximized() }
@@ -102,11 +108,13 @@ ApplicationWindow {
             spacing: 12
 
             Sidebar {
-                Layout.preferredWidth: 256
+                Layout.preferredWidth: collapsed ? 76 : 256
                 Layout.fillHeight: true
+                collapsed: win.sidebarCollapsed
                 current: win.pageId
                 badges: win.badges
                 onPicked: id => win.navigate(id)
+                onToggle: ui.sidebarCollapsed = !win.sidebarCollapsed
             }
 
             Rectangle {

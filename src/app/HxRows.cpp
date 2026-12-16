@@ -104,6 +104,7 @@ void Hx::buildSummary() {
         QStringList hints;
         std::uint64_t bytes;
         int n;
+        double cpu;
     };
     std::vector<Top> tops;
     QStringList running;
@@ -116,27 +117,38 @@ void Hx::buildSummary() {
             if (g.source.kind == hx::origin::SourceKind::App || g.source.kind == hx::origin::SourceKind::Ide)
                 hints << q(g.source.name);
             hints << label;
-            tops.push_back({label, q(hx::origin::label(g.source.kind)), hints, bytes, 1});
+            tops.push_back({label, q(hx::origin::label(g.source.kind)), hints, bytes, 1, g.cpuPercent});
         } else {
             it->bytes += bytes;
             it->n += 1;
+            it->cpu += g.cpuPercent;
         }
         using K = hx::origin::SourceKind;
         if ((g.source.kind == K::App || g.source.kind == K::Ide) && running.size() < 3 && !running.contains(label))
             running << label;
     }
+    auto entry = [&](const Top &t) {
+        return QVariantMap{{"key", t.label},
+                           {"label", t.n > 1 ? t.label + " x" + QString::number(t.n) : t.label},
+                           {"kind", t.kind},
+                           {"bytes", double(t.bytes)},
+                           {"cores", t.cpu / 100.0},
+                           {"coresText", q(hx::format::cores(t.cpu))},
+                           {"icon", iconFor(t.hints)},
+                           {"mono", monogram(t.label, 2)}};
+    };
+    std::stable_sort(tops.begin(), tops.end(), [](const Top &x, const Top &y) { return x.cpu > y.cpu; });
+    QVariantList cpuList;
+    for (std::size_t i = 0; i < tops.size() && i < 6 && tops[i].cpu >= 1; ++i)
+        cpuList.push_back(entry(tops[i]));
     std::stable_sort(tops.begin(), tops.end(), [](const Top &x, const Top &y) { return x.bytes > y.bytes; });
     QVariantList topList;
     double maxBytes = tops.empty() ? 1 : double(std::max<std::uint64_t>(tops[0].bytes, 1));
-    for (std::size_t i = 0; i < tops.size() && i < 8; ++i)
-        topList.push_back(
-            QVariantMap{{"key", tops[i].label},
-                        {"label", tops[i].n > 1 ? tops[i].label + " x" + QString::number(tops[i].n) : tops[i].label},
-                        {"kind", tops[i].kind},
-                        {"bytes", double(tops[i].bytes)},
-                        {"frac", double(tops[i].bytes) / maxBytes},
-                        {"icon", iconFor(tops[i].hints)},
-                        {"mono", monogram(tops[i].label, 2)}});
+    for (std::size_t i = 0; i < tops.size() && i < 8; ++i) {
+        auto e = entry(tops[i]);
+        e["frac"] = double(tops[i].bytes) / maxBytes;
+        topList.push_back(e);
+    }
     summary_ = QVariantMap{{"procCount", int(a.snap.procs.size())},
                            {"sourceCount", int(a.groups.size())},
                            {"problemCount", int(probs.size())},
@@ -144,6 +156,7 @@ void Hx::buildSummary() {
                            {"endableBytes", double(endBytes)},
                            {"endablePids", endAll},
                            {"topGroups", topList},
+                           {"topCpu", cpuList},
                            {"running", running}};
     badges_["problems"] = probs.empty() ? QString() : QString::number(probs.size());
     badges_["origins"] = QString::number(a.groups.size());
@@ -430,71 +443,4 @@ void Hx::endPids(const QVariantList &pids) {
             cv_.notify_all();
         });
     }).detach();
-}
-
-void Hx::updateMood() {
-    auto now = nowMs();
-    const auto &d = devices_;
-    auto held = [&](bool cond, qint64 &since) {
-        since = cond ? (since ? since : now) : 0;
-        return since && now - since >= 10000;
-    };
-    bool busy = held((d.cpu && d.cpu->total > 0.8) || peakLast("gpu") > 80, busySince_);
-    double hot = std::max(d.cpu && d.cpu->temp ? *d.cpu->temp - 95 : -1.0, -1.0);
-    for (const auto &g : d.gpus)
-        if (g.temp)
-            hot = std::max(hot, *g.temp - 90);
-    bool overheating = held(hot >= 0, hotSince_);
-    bool swapping = held(d.mem && d.mem->swapOutRate > 20e6, swapSince_);
-    QString diskFull;
-    if (d.fs)
-        for (const auto &f : *d.fs)
-            // nearly full: over 97 %, or a real system disk (not a small /boot) under 5 GB and over 90 %
-            if (f.isSystem() && (f.usedFraction() > 0.97 ||
-                                 (f.total > (16ull << 30) && f.avail < (5ull << 30) && f.usedFraction() > 0.9)))
-                diskFull = q(f.mount);
-    QString m, why;
-    bool sustained = false;
-    if (data_)
-        for (const auto &p : data_->problems)
-            sustained = sustained || p.kind == hx::problems::Kind::SustainedCpu;
-    if (!d.cpu) {
-        m = "sleepy";
-        why = "还没有数据";
-    } else if (awaySince_ && now - awaySince_ >= 60000) {
-        m = "sleepy";
-        why = "窗口在后台";
-    } else if (now < flashUntil_) {
-        m = flashMood_;
-        why = flashWhy_;
-    } else if (!diskFull.isEmpty()) {
-        m = "concerned";
-        why = diskFull + " 快满了";
-    } else if (swapping) {
-        m = "concerned";
-        why = "内存不够, 正在大量换出到交换";
-    } else if (overheating) {
-        m = "concerned";
-        why = "温度过高";
-    } else if (sustained) {
-        m = "alert";
-        why = "有进程一直在吃 CPU";
-    } else if (busy) {
-        m = "busy";
-        why = "负载很高";
-    } else if (data_ && data_->problems.empty()) {
-        m = "happy";
-    } else {
-        m = "calm";
-    }
-    if (m != mood_ || why != moodWhy_) {
-        mood_ = m;
-        moodWhy_ = why;
-        emit moodChanged();
-    }
-}
-
-double Hx::peakLast(const QString &key) const {
-    auto it = hist_.find(key);
-    return it == hist_.end() || it->second.empty() ? 0 : it->second.back();
 }

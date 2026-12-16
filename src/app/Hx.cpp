@@ -57,8 +57,8 @@ void Hx::loop(std::stop_token st) {
         auto f = std::make_shared<Frame>();
         f->dev = devices.sample();
         // the process analysis runs every 3rd tick while a page lists processes, every 15th for the sidebar
-        bool want = want_.load();
-        if (n % (want ? 3 : 15) == 0) {
+        int every = want_.load() ? 3 : wantSummaryNow_.load() ? 5 : 15;
+        if (n % every == 0) {
             if (!collector) {
                 // a first sample so CPU rates exist on the very first render
                 collector.emplace();
@@ -111,6 +111,14 @@ void Hx::setWantProcesses(bool on) {
         cv_.notify_all();
     }
     emit wantProcessesChanged();
+}
+
+void Hx::setWantSummary(bool on) {
+    if (on == wantSummary_)
+        return;
+    wantSummary_ = on;
+    wantSummaryNow_ = on;
+    emit wantSummaryChanged();
 }
 
 void Hx::setWindowState(int s) {
@@ -179,10 +187,13 @@ void Hx::apply(std::shared_ptr<Frame> f) {
     }
     if (busiest >= 0)
         push("gpu", busiest);
+    double diskIo = 0;
     for (const auto &x : d.disks) {
         push("dr:" + q(x.id), x.a);
         push("dw:" + q(x.id), x.b);
+        diskIo += x.a + x.b;
     }
+    push("disk", diskIo);
     double rx = 0, tx = 0;
     for (const auto &x : d.nics) {
         push("rx:" + q(x.id), x.a);
@@ -192,14 +203,18 @@ void Hx::apply(std::shared_ptr<Frame> f) {
     }
     push("rx", rx);
     push("tx", tx);
+    push("net", rx + tx);
     for (const auto &b : d.bats)
         push("bat:" + q(b.id), b.charge.value_or(0) * 100.0);
+    if (!d.bats.empty())
+        push("bat", d.bats[0].charge.value_or(0) * 100.0);
     if (d.cpu && d.cpu->temp)
         push("ctemp", *d.cpu->temp);
     bool fresh = bool(f->hx);
     if (fresh)
         data_ = f->hx;
     buildDev();
+    buildHealth();
     if (fresh) {
         buildSummary();
         if (wantProcesses_) {
@@ -306,11 +321,14 @@ void Hx::buildDev() {
         const auto &g = d.gpus.back();
         b["gpu"] = g.vramUsed ? q(hx::format::bytes(*g.vramUsed)) : QString(g.asleep ? "休眠" : "—");
     }
-    b["disk"] = QString::number(d.disks.size()) + " 块";
-    double rx = 0;
+    auto rate = [](double v) { return q(hx::format::bytes(std::uint64_t(v))) + "/s"; };
+    double diskIo = 0, net = 0;
+    for (const auto &x : d.disks)
+        diskIo += x.a + x.b;
     for (const auto &x : d.nics)
-        rx += x.a;
-    b["network"] = rx >= 1e6 ? QString::number(rx / 1e6, 'f', 1) + "M" : QString::number(int(rx / 1e3)) + "K";
+        net += x.a + x.b;
+    b["disk"] = rate(diskIo);
+    b["network"] = rate(net);
     if (!d.bats.empty() && d.bats[0].energy)
         b["battery"] = QString::number(int(std::round(*d.bats[0].energy))) + " Wh";
     if (hf)

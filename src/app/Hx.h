@@ -40,6 +40,8 @@ class Hx : public QObject {
     Q_PROPERTY(QString moodWhy READ moodWhy NOTIFY moodChanged)
     Q_PROPERTY(double uptime READ uptime NOTIFY tick)
     Q_PROPERTY(bool wantProcesses READ wantProcesses WRITE setWantProcesses NOTIFY wantProcessesChanged)
+    // 总览 shows top users: the process analysis runs every 5th tick instead of every 15th
+    Q_PROPERTY(bool wantSummary READ wantSummary WRITE setWantSummary NOTIFY wantSummaryChanged)
     // 0 active, 1 in the background, 2 minimized or hidden
     Q_PROPERTY(int windowState READ windowState WRITE setWindowState NOTIFY windowStateChanged)
     Q_PROPERTY(RowModel *procRows READ procRows CONSTANT)
@@ -62,6 +64,8 @@ public:
     double uptime() const;
     bool wantProcesses() const { return wantProcesses_; }
     void setWantProcesses(bool on);
+    bool wantSummary() const { return wantSummary_; }
+    void setWantSummary(bool on);
     int windowState() const { return windowState_; }
     void setWindowState(int s);
     RowModel *procRows() { return &procRows_; }
@@ -76,6 +80,10 @@ public:
     Q_INVOKABLE QVariantList series(const QString &key) const;
     Q_INVOKABLE double peak(const QString &key) const;
     Q_INVOKABLE double mean(const QString &key) const;
+    // "normal", "elevated", "high" or "critical" for a value of a metric in core/health.h ("cpuTemp", "fsAvail")
+    Q_INVOKABLE QString level(const QString &metric, double value) const;
+    // that metric's limits: {elevated, high, critical}
+    Q_INVOKABLE QVariantMap threshold(const QString &metric) const;
     Q_INVOKABLE void toggleGroup(const QString &key);
     Q_INVOKABLE void expandAll(const QString &key);
     Q_INVOKABLE QVariantMap process(int pid) const;
@@ -99,6 +107,7 @@ signals:
     void analysisChanged();
     void moodChanged();
     void wantProcessesChanged();
+    void wantSummaryChanged();
     void windowStateChanged();
     void procViewChanged();
     void toast(const QString &text);
@@ -108,6 +117,7 @@ private:
     void apply(std::shared_ptr<Frame> f);
     void push(const QString &key, double v);
     void buildDev();
+    void buildHealth();
     void buildSummary();
     void buildProcRows();
     void buildOriginRows();
@@ -128,7 +138,7 @@ private:
     QString flashMood_, flashWhy_;
     qint64 flashUntil_ = 0;
     qint64 busySince_ = 0, hotSince_ = 0, swapSince_ = 0, awaySince_ = 0;
-    bool wantProcesses_ = false;
+    bool wantProcesses_ = false, wantSummary_ = false;
     int windowState_ = 0;
     QString procMode_ = "origin", procQuery_;
     QSet<QString> expanded_, expandedAll_;
@@ -140,7 +150,7 @@ private:
     mutable std::mutex mu_;
     std::condition_variable_any cv_;
     bool go_ = false;
-    std::atomic<bool> want_{false};
+    std::atomic<bool> want_{false}, wantSummaryNow_{false};
     std::atomic<int> state_{0};
     std::jthread worker_;
 };

@@ -87,7 +87,7 @@ Item {
                             required property var modelData
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
-                            label: modelData.label; value: modelData.value; unit: modelData.unit; sub: modelData.sub; tone: modelData.tone
+                            label: modelData.label; value: modelData.value; unit: modelData.unit; sub: modelData.sub; level: modelData.level
                         }
                     }
                 }
