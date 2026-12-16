@@ -130,8 +130,8 @@ HX-Top 是一个独立的 Linux 任务管理器 (C++20 + Qt 6 / QML), 除了处�
 
 **网络**
 
-- 链路: 每个程序的连接经过哪些代理, TUN 和节点到达目标; 代理套代理, 连接风暴, 重传偏多直接写成一句话
-- 读 mihomo / clash 的控制接口 (只读) 和 `sock_diag`, 只在页面显示时每 2 秒刷新
+- 链路: 从每个进程的连接逐跳追到互联网 (本机对端 socket 属于谁, 源地址或路由进了哪个 TUN, TUN 被谁持有, 从哪块网卡出去), 不靠进程名或端口名单; 断开时写明走到哪一跳, 为什么断, 回环时写明回到了谁和整个环路; 推断出来的一跳会标出来
+- 数据来自 `sock_diag`, rtnetlink (策略路由, 路由表, 网卡地址) 和 /proc; 代理的控制接口 (只读) 只做补充, 从进程自己的命令行和配置里找; 只在页面显示时每 2 秒刷新
 - 网卡: 每块网卡的上下行曲线和累计流量
 
 **侧边栏与设备页**
@@ -154,7 +154,7 @@ hx-top --json storage suggest [<path>]       # 可清理的项, 风险, 会不�
 hx-top storage clean <id...> [--yes] [--permanent]
 hx-top --json storage health [--no-refresh]  # 每块硬盘的 SMART 读数和判定
 hx-top --json storage map [PATH] [--top N]   # PATH 下最大的目录 (默认 /home)
-hx-top --json net chains [--pid N]           # 每个程序的代理链路, 代理套代理, 风暴, 重传
+hx-top --json net chains [--pid N]           # 每条链路 头 → 尾, status ok / broken / loop, 代理套代理, 风暴, 重传
 ```
 
 一个典型的流程: 先看问题, 再按分组结束
