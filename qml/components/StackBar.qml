@@ -1,4 +1,5 @@
-// One bar split into parts that add up to `total`: segments [{value, color}], drawn left to right
+// One bar split into parts that add up to `total`: segments [{value, color}], drawn left to right. The parts
+// are kept by position, so a live value only resizes them instead of rebuilding them every tick
 import QtQuick
 import HXTop
 
@@ -13,13 +14,13 @@ Rectangle {
     Row {
         anchors.fill: parent
         Repeater {
-            model: bar.segments
+            model: bar.segments.length
             delegate: Rectangle {
-                required property var modelData
-                width: bar.total > 0 ? bar.width * Math.max(0, modelData.value) / bar.total : 0
+                required property int index
+                readonly property var part: bar.segments[index] || ({ value: 0, color: "transparent" })
+                width: bar.total > 0 ? bar.width * Math.max(0, part.value) / bar.total : 0
                 height: bar.height
-                color: modelData.color
-                Behavior on width { NumberAnimation { duration: Theme.durMed; easing.type: Easing.OutCubic } }
+                color: part.color
             }
         }
     }

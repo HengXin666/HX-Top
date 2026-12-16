@@ -16,8 +16,6 @@ Item {
         return d > 0 ? d + " 天 " + h + " 时" : h + " 时 " + m + " 分"
     }
 
-    // top users refresh every 5 s while this page is up
-    Binding { target: Hx; property: "wantSummary"; value: page.shown }
     // SMART is read once from the cache UDisks keeps, never woken on a timer
     StorageHealthService { id: health; Component.onCompleted: refresh(false) }
 

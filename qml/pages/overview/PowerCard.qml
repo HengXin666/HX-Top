@@ -57,22 +57,23 @@ Card {
         }
         Rectangle { visible: card.bat !== null; Layout.fillWidth: true; height: 1; color: Theme.line }
         Repeater {
-            model: card.temps
+            model: card.temps.length
             delegate: Item {
                 id: t
-                required property var modelData
-                readonly property string lv: Hx.level(modelData.metric, modelData.value)
+                required property int index
+                readonly property var temp: card.temps[index] || ({})
+                readonly property string lv: Hx.level(temp.metric, temp.value)
                 Layout.fillWidth: true
                 implicitHeight: 22
                 RowLayout {
                     anchors.fill: parent
                     spacing: 8
                     LevelDot { level: t.lv }
-                    Text { text: t.modelData.label; color: Theme.textDim; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
-                    Text { text: t.modelData.value.toFixed(0) + " °C"; color: Theme.levelText(t.lv); font.pixelSize: 13; font.bold: true; font.family: Theme.monoFamily }
+                    Text { text: t.temp.label; color: Theme.textDim; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Text { text: (t.temp.value || 0).toFixed(0) + " °C"; color: Theme.levelText(t.lv); font.pixelSize: 13; font.bold: true; font.family: Theme.monoFamily }
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: Dialogs.go(t.modelData.page) }
+                TapHandler { onTapped: Dialogs.go(t.temp.page) }
             }
         }
         Item { Layout.fillHeight: true }

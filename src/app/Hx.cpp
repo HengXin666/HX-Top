@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QUrl>
+#include <pthread.h>
 
 #include "core/collector.h"
 #include "core/desktop.h"
@@ -45,6 +46,7 @@ Hx::~Hx() {
 }
 
 void Hx::loop(std::stop_token st) {
+    pthread_setname_np(pthread_self(), "hx-gather");
     hx::devices::Worker devices;
     std::optional<hx::Collector> collector;
     hx::origin::RepoCache repos;
@@ -57,7 +59,7 @@ void Hx::loop(std::stop_token st) {
         auto f = std::make_shared<Frame>();
         f->dev = devices.sample();
         // the process analysis runs every 3rd tick while a page lists processes, every 15th for the sidebar
-        int every = want_.load() ? 3 : wantSummaryNow_.load() ? 5 : 15;
+        int every = want_.load() ? 3 : 15;
         if (n % every == 0) {
             if (!collector) {
                 // a first sample so CPU rates exist on the very first render
@@ -113,14 +115,6 @@ void Hx::setWantProcesses(bool on) {
     emit wantProcessesChanged();
 }
 
-void Hx::setWantSummary(bool on) {
-    if (on == wantSummary_)
-        return;
-    wantSummary_ = on;
-    wantSummaryNow_ = on;
-    emit wantSummaryChanged();
-}
-
 void Hx::setWindowState(int s) {
     if (s == windowState_)
         return;
@@ -143,6 +137,12 @@ QVariantList Hx::series(const QString &key) const {
         for (double v : it->second)
             out.push_back(v);
     return out;
+}
+
+const std::deque<double> &Hx::history(const QString &key) const {
+    static const std::deque<double> none;
+    auto it = hist_.find(key);
+    return it == hist_.end() ? none : it->second;
 }
 
 double Hx::peak(const QString &key) const {

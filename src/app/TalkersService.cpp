@@ -6,7 +6,7 @@
 
 TalkersService::TalkersService(QObject *parent)
     : PollingService(parent), sampler_(std::make_unique<hx::talkers::Sampler>()) {
-    setIntervalMs(3000);
+    setIntervalMs(5000);
 }
 
 TalkersService::~TalkersService() { stopWorker(); }

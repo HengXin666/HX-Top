@@ -1,4 +1,4 @@
-// 总览 network block: the programs moving the most TCP bytes, every 3 s on the service thread while shown
+// 总览 network block: the programs moving the most TCP bytes, every 5 s on the service thread while shown
 #pragma once
 
 #include "PollingService.h"

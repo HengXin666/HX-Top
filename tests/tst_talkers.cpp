@@ -23,6 +23,14 @@ private slots:
         QCOMPARE(r[0].tx, 1000.0);
         QCOMPARE(prev.size(), std::size_t(1));
     }
+    void untracedSocketKeepsItsBaseline() {
+        Counters prev;
+        rates({{7, "", 0, 0}}, prev, 1);
+        QVERIFY(rates({{7, "", 500, 500}}, prev, 1).empty());
+        auto r = rates({{7, "ssh", 600, 500}}, prev, 1);
+        QCOMPARE(r.size(), std::size_t(1));
+        QCOMPARE(r[0].tx, 100.0);
+    }
 };
 
 QTEST_GUILESS_MAIN(TstTalkers)

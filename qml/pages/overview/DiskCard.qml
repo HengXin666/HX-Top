@@ -51,23 +51,24 @@ Card {
             lines: [{ key: "disk", series: "disk", main: true }]
         }
         Repeater {
-            model: card.filesystems
+            model: card.filesystems.length
             delegate: Item {
                 id: fsRow
-                required property var modelData
-                readonly property string lv: Hx.level("fsAvail", modelData.avail / modelData.total)
+                required property int index
+                readonly property var fs: card.filesystems[index] || ({})
+                readonly property string lv: Hx.level("fsAvail", fs.avail / fs.total)
                 Layout.fillWidth: true
                 implicitHeight: 32
                 RowLayout {
                     anchors { left: parent.left; right: parent.right; top: parent.top }
-                    Text { text: fsRow.modelData.mount; color: Theme.textDim; font.pixelSize: 12; font.family: Theme.monoFamily; elide: Text.ElideMiddle; Layout.fillWidth: true }
-                    Text { text: "剩 " + Theme.bytes(fsRow.modelData.avail) + " / " + Theme.bytes(fsRow.modelData.total); color: Theme.levelText(fsRow.lv); font.pixelSize: 12; font.family: Theme.monoFamily }
+                    Text { text: fsRow.fs.mount; color: Theme.textDim; font.pixelSize: 12; font.family: Theme.monoFamily; elide: Text.ElideMiddle; Layout.fillWidth: true }
+                    Text { text: "剩 " + Theme.bytes(fsRow.fs.avail) + " / " + Theme.bytes(fsRow.fs.total); color: Theme.levelText(fsRow.lv); font.pixelSize: 12; font.family: Theme.monoFamily }
                 }
                 StackBar {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 3 }
                     implicitHeight: 5
-                    total: fsRow.modelData.total
-                    segments: [{ value: fsRow.modelData.total - fsRow.modelData.avail, color: Theme.levelRank(fsRow.lv) >= 1 ? Theme.levelColor(fsRow.lv) : Theme.series.disk }]
+                    total: fsRow.fs.total
+                    segments: [{ value: fsRow.fs.total - fsRow.fs.avail, color: Theme.levelRank(fsRow.lv) >= 1 ? Theme.levelColor(fsRow.lv) : Theme.series.disk }]
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: Dialogs.go("storage") }

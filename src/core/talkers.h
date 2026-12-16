@@ -28,7 +28,8 @@ struct Talker {
 using Counters = std::map<std::uint64_t, std::pair<std::uint64_t, std::uint64_t>>;
 
 // Rates per program between two samples, busiest first, idle ones dropped. A socket first seen now has no
-// baseline and counts from the next sample. `prev` becomes the current counters
+// baseline and counts from the next sample; one with no `name` (owner not traced) keeps its baseline but counts
+// for no program. `prev` becomes the current counters
 std::vector<Talker> rates(const std::vector<SocketBytes> &now, Counters &prev, double secs);
 
 class Sampler {

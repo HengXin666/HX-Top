@@ -13,7 +13,7 @@ Card {
     ColumnLayout {
         anchors { fill: parent; margins: 16 }
         spacing: 6
-        PanelHead { title: "占用最多"; note: "按来源合计, 每 5 秒"; target: "origins"; Layout.fillWidth: true }
+        PanelHead { title: "占用最多"; note: "按来源合计, 每 15 秒"; target: "origins"; Layout.fillWidth: true }
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true

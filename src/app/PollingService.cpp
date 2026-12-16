@@ -1,6 +1,7 @@
 #include "PollingService.h"
 
 #include <exception>
+#include <pthread.h>
 
 PollingService::PollingService(QObject *parent) : QObject(parent) {}
 
@@ -52,6 +53,8 @@ void PollingService::refresh() {
 }
 
 void PollingService::loop(std::stop_token st) {
+    // a named thread so per-thread CPU (top -H, /proc/<pid>/task) says which service costs what
+    pthread_setname_np(pthread_self(), QByteArray(metaObject()->className()).left(15).constData());
     while (!st.stop_requested()) {
         {
             std::unique_lock lk(mu_);

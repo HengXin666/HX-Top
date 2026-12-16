@@ -95,6 +95,7 @@ qt_add_qml_module(hx-top
         src/app/IconProvider.h
         src/app/PollingService.cpp src/app/PollingService.h
         src/app/RowModel.cpp src/app/RowModel.h
+        src/app/SeriesPlot.cpp src/app/SeriesPlot.h
         src/app/StorageService.cpp src/app/StorageService.h
         src/app/Updater.cpp src/app/Updater.h
         src/app/StorageHealthService.cpp src/app/StorageHealthService.h

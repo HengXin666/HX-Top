@@ -32,7 +32,7 @@ Card {
             lineWidth: 1.5
             lines: [{ key: "tx", series: "up", main: false }, { key: "rx", series: "net", main: true }]
         }
-        Text { text: "收发最多的程序 · 按 TCP 连接, 每 3 秒"; color: Theme.textFaint; font.pixelSize: 11 }
+        Text { text: "收发最多的程序 · 按 TCP 连接, 每 5 秒"; color: Theme.textFaint; font.pixelSize: 11 }
         Repeater {
             model: card.talkers.slice(0, 4)
             delegate: RowLayout {
@@ -46,7 +46,7 @@ Card {
         }
         Text {
             visible: card.talkers.length === 0
-            text: talkersService.error !== "" ? "读不到连接: " + talkersService.error : "最近 3 秒没有程序在收发"
+            text: talkersService.error !== "" ? "读不到连接: " + talkersService.error : "最近 5 秒没有程序在收发"
             color: Theme.textFaint
             font.pixelSize: 12
         }

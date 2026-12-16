@@ -59,16 +59,17 @@ Card {
             columnSpacing: 14
             rowSpacing: 0
             Repeater {
-                model: card.findings.slice(0, 4)
+                model: Math.min(card.findings.length, 4)
                 delegate: AttentionRow {
-                    required property var modelData
+                    required property int index
+                    readonly property var finding: card.findings[index] || ({})
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    level: modelData.level
-                    title: modelData.title
-                    why: modelData.why
-                    targetTitle: PageRegistry.find(modelData.page).title
-                    onOpen: Dialogs.go(modelData.page)
+                    level: finding.level
+                    title: finding.title
+                    why: finding.why
+                    targetTitle: (PageRegistry.find(finding.page) || {}).title || ""
+                    onOpen: Dialogs.go(finding.page)
                 }
             }
             // process problems fill the rest of four rows; the sheet says why and offers the actions

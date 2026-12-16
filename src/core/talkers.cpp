@@ -3,6 +3,7 @@
 #include <QFileInfo>
 #include <QSet>
 #include <algorithm>
+#include <unistd.h>
 
 #include "core/netchain/netlink.h"
 #include "core/netchain/procmap.h"
@@ -15,7 +16,7 @@ std::vector<Talker> rates(const std::vector<SocketBytes> &now, Counters &prev, d
     for (const auto &s : now) {
         next[s.inode] = {s.sent, s.recv};
         auto it = prev.find(s.inode);
-        if (it == prev.end() || secs <= 0)
+        if (it == prev.end() || secs <= 0 || s.name.empty())
             continue;
         auto &t = by[s.name];
         t.name = s.name;
@@ -27,7 +28,8 @@ std::vector<Talker> rates(const std::vector<SocketBytes> &now, Counters &prev, d
     for (auto &[_, t] : by)
         if (t.rx + t.tx >= 1)
             out.push_back(std::move(t));
-    std::stable_sort(out.begin(), out.end(), [](const Talker &a, const Talker &b) { return a.rx + a.tx > b.rx + b.tx; });
+    std::stable_sort(out.begin(), out.end(),
+                     [](const Talker &a, const Talker &b) { return a.rx + a.tx > b.rx + b.tx; });
     return out;
 }
 
@@ -38,25 +40,33 @@ Sampler::~Sampler() = default;
 std::vector<Talker> Sampler::sample() {
     QList<netchain::Socket> sockets;
     netchain::dumpSockets(sockets);
-    QSet<quint64> wanted;
-    for (const auto &s : sockets)
-        if (s.proto == netchain::Proto::Tcp && s.inode)
-            wanted.insert(s.inode);
-    map_->refresh(wanted);
+    // only a socket that moved bytes since the last sample can be a talker, and only one of our own user can be
+    // traced through /proc/<pid>/fd; tracing any other rescans every process whenever a connection opens
+    const quint32 me = ::getuid();
+    QSet<quint64> moved;
+    for (const auto &s : sockets) {
+        if (s.proto != netchain::Proto::Tcp || !s.inode || (me != 0 && s.uid != me))
+            continue;
+        auto it = prev_.find(s.inode);
+        if (it != prev_.end() && (it->second.first != s.bytesAcked || it->second.second != s.bytesReceived))
+            moved.insert(s.inode);
+    }
+    map_->refresh(moved);
     std::map<int, std::string> names;
     std::vector<SocketBytes> now;
     for (const auto &s : sockets) {
         if (s.proto != netchain::Proto::Tcp || !s.inode)
             continue;
-        int pid = map_->pidOf(s.inode);
-        if (pid <= 0)
-            continue;
-        auto [it, fresh] = names.try_emplace(pid);
-        if (fresh) {
-            auto p = map_->identity(pid);
-            it->second = (p.comm.isEmpty() ? QFileInfo(p.exe).fileName() : p.comm).toStdString();
+        std::string name;
+        if (int pid = moved.contains(s.inode) ? map_->pidOf(s.inode) : 0; pid > 0) {
+            auto [it, fresh] = names.try_emplace(pid);
+            if (fresh) {
+                auto p = map_->identity(pid);
+                it->second = (p.comm.isEmpty() ? QFileInfo(p.exe).fileName() : p.comm).toStdString();
+            }
+            name = it->second;
         }
-        now.push_back({s.inode, it->second, s.bytesAcked, s.bytesReceived});
+        now.push_back({s.inode, std::move(name), s.bytesAcked, s.bytesReceived});
     }
     double secs = clock_.isValid() ? double(clock_.restart()) / 1000.0 : 0;
     if (!clock_.isValid())
