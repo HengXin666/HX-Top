@@ -31,21 +31,27 @@ qt_add_qml_module(hx-top
         qml/TitleBar.qml
         qml/Sidebar.qml
         qml/components/AppIcon.qml
+        qml/components/AttentionRow.qml
         qml/components/BarRow.qml
         qml/components/Card.qml
         qml/components/Chart.qml
         qml/components/Chip.qml
+        qml/components/Fact.qml
         qml/components/GroupRow.qml
+        qml/components/HeatStrip.qml
         qml/components/HxButton.qml
         qml/components/HxCheck.qml
         qml/components/HxDialog.qml
+        qml/components/LevelDot.qml
         qml/components/Mascot.qml
         qml/components/PageHeader.qml
+        qml/components/PanelHead.qml
         qml/components/ProblemRow.qml
         qml/components/ProcessDetail.qml
         qml/components/ProcRow.qml
         qml/components/SectionHead.qml
         qml/components/Segmented.qml
+        qml/components/StackBar.qml
         qml/components/StatTile.qml
         qml/components/Toast.qml
         qml/dialogs/AboutDialog.qml
@@ -56,6 +62,14 @@ qt_add_qml_module(hx-top
         qml/pages/DevicePage.qml
         qml/pages/OriginsPage.qml
         qml/pages/OverviewPage.qml
+        qml/pages/overview/AttentionCard.qml
+        qml/pages/overview/CpuCard.qml
+        qml/pages/overview/DiskCard.qml
+        qml/pages/overview/GpuCard.qml
+        qml/pages/overview/MemoryCard.qml
+        qml/pages/overview/NetCard.qml
+        qml/pages/overview/PowerCard.qml
+        qml/pages/overview/TopCard.qml
         qml/pages/PlaceholderPage.qml
         qml/pages/ProblemsPage.qml
         qml/pages/ProcessesPage.qml
@@ -77,15 +91,18 @@ qt_add_qml_module(hx-top
         src/app/Hx.cpp src/app/Hx.h
         src/app/HxRows.cpp
         src/app/HxProblem.cpp
+        src/app/HxOverview.cpp
         src/app/IconProvider.h
         src/app/PollingService.cpp src/app/PollingService.h
         src/app/RowModel.cpp src/app/RowModel.h
+        src/app/SeriesPlot.cpp src/app/SeriesPlot.h
         src/app/StorageService.cpp src/app/StorageService.h
         src/app/Updater.cpp src/app/Updater.h
         src/app/StorageHealthService.cpp src/app/StorageHealthService.h
         src/app/DiskMapModel.cpp src/app/DiskMapModel.h
         src/app/NetChainService.cpp src/app/NetChainService.h
         src/app/NetTopologyService.cpp src/app/NetTopologyService.h
+        src/app/TalkersService.cpp src/app/TalkersService.h
 )
 target_include_directories(hx-top PRIVATE src/app)
 target_link_libraries(hx-top PRIVATE hxcore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)

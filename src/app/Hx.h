@@ -74,8 +74,14 @@ public:
     void setProcQuery(const QString &q);
 
     Q_INVOKABLE QVariantList series(const QString &key) const;
+    // the same history without a copy, for C++ charts (SeriesPlot); empty for an unknown key
+    const std::deque<double> &history(const QString &key) const;
     Q_INVOKABLE double peak(const QString &key) const;
     Q_INVOKABLE double mean(const QString &key) const;
+    // "normal", "elevated", "high" or "critical" for a value of a metric in core/health.h ("cpuTemp", "fsAvail")
+    Q_INVOKABLE QString level(const QString &metric, double value) const;
+    // that metric's limits: {elevated, high, critical}
+    Q_INVOKABLE QVariantMap threshold(const QString &metric) const;
     Q_INVOKABLE void toggleGroup(const QString &key);
     Q_INVOKABLE void expandAll(const QString &key);
     Q_INVOKABLE QVariantMap process(int pid) const;
@@ -108,6 +114,7 @@ private:
     void apply(std::shared_ptr<Frame> f);
     void push(const QString &key, double v);
     void buildDev();
+    void buildHealth();
     void buildSummary();
     void buildProcRows();
     void buildOriginRows();

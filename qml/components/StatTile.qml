@@ -1,4 +1,5 @@
-// A label, a big value with its unit, and a quieter line under it; with `target` set it opens that page when tapped
+// A label, a big value with its unit, and a quieter line under it; the value takes its level colour (Theme.levelText);
+// with `target` set it opens that page when tapped
 import QtQuick
 import QtQuick.Layouts
 import HXTop
@@ -9,7 +10,7 @@ Item {
     property string value
     property string unit
     property string sub
-    property string tone
+    property string level: "normal"
     property string target
     implicitHeight: col.implicitHeight + 24
     Rectangle { anchors { fill: parent; margins: 4 } radius: Theme.radiusSm; color: Theme.surfaceHi; visible: t.target !== "" && hover.hovered }
@@ -25,12 +26,12 @@ Item {
             spacing: 2
             Layout.fillWidth: true
             clip: true
-            Text { text: t.value; color: t.tone === "danger" ? Theme.danger : Theme.text; font.pixelSize: 22; font.bold: true; font.family: Theme.monoFamily }
+            Text { text: t.value; color: Theme.levelText(t.level); font.pixelSize: 22; font.bold: true; font.family: Theme.monoFamily }
             Text { text: t.unit; color: Theme.textFaint; font.pixelSize: 12; anchors.baseline: parent.children[0].baseline }
         }
         Text {
             text: t.sub
-            color: t.tone === "danger" ? Theme.danger : Theme.textFaint
+            color: Theme.levelRank(t.level) >= 2 ? Theme.levelColor(t.level) : Theme.textFaint
             font.pixelSize: 11
             elide: Text.ElideRight
             Layout.fillWidth: true

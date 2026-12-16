@@ -6,6 +6,7 @@
 
 #include "Hx.h"
 #include "core/format.h"
+#include "core/health.h"
 #include "core/procs_model.h"
 #include "core/shares.h"
 
@@ -21,9 +22,15 @@ std::pair<QString, QString> split(const QString &s) {
     return i < 0 ? std::pair{s, QString()} : std::pair{s.left(i), s.mid(i + 1)};
 }
 
+// level: the value's level on core/health's scale ("normal" when it has none)
 QVariantMap stat(const QString &label, const QString &value, const QString &unit, const QString &sub,
-                 const QString &tone = {}) {
-    return {{"label", label}, {"value", value}, {"unit", unit}, {"sub", sub}, {"tone", tone}};
+                 hx::health::Level level = hx::health::Level::Normal) {
+    auto lv = hx::health::key(level);
+    return {{"label", label}, {"value", value}, {"unit", unit}, {"sub", sub},
+            {"level", QString::fromUtf8(lv.data(), qsizetype(lv.size()))}};
+}
+hx::health::Level levelOf(hx::health::Metric m, const QVariant &v) {
+    return v.isValid() ? hx::health::classify(m, v.toDouble()) : hx::health::Level::Normal;
 }
 
 QVariantMap item(const QString &name, const QString &sub, const QString &value, double frac = -1) {
@@ -70,7 +77,7 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
                                .arg(num(c["total"].toDouble() * 100, 0));
         stats << stat("频率", opt(c["ghz"], [](double g) { return num(g, 2); }), " GHz", "所有线程平均")
               << stat("温度", opt(c["temp"], [](double t) { return num(t, 0); }), "°C", "封装温度",
-                      c["temp"].toDouble() >= 90 ? "danger" : "")
+                      levelOf(hx::health::Metric::CpuTemp, c["temp"]))
               << stat("满载线程", QString::number(c["fullThreads"].toInt()), QString(" / %1").arg(int(n)),
                       QString("%1 个几乎闲着").arg(c["idleThreads"].toInt()))
               << stat("负载", num(c["load1"].toDouble(), 2), "",
@@ -111,9 +118,10 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
         auto [av, au] = split(bytes(m["avail"].toDouble()));
         auto [s, su] = split(bytes(m["swapUsed"].toDouble()));
         auto [pk, pu] = split(bytes(hx.peak("swap") / 100 * swapTotal));
-        bool swapOut = m["swapOut"].toDouble() > 20e6;
+        auto swapLv = levelOf(hx::health::Metric::SwapOut, m["swapOut"]);
         stats << stat("交换", s, " " + su + " / " + bytes(swapTotal),
-                      swapOut ? "正在大量换出" : "剩 " + bytes(m["swapFree"].toDouble()), swapOut ? "danger" : "")
+                      swapLv >= hx::health::Level::High ? "正在大量换出" : "剩 " + bytes(m["swapFree"].toDouble()),
+                      swapLv)
               << stat("已用", u, " " + uu + " / " + bytes(total), "不含缓存")
               << stat("可用", av, " " + au, "含可回收的缓存") << stat("交换峰值", pk, " " + pu, "84 秒内")
               << stat("来源", QString::number(hx.summary()["sourceCount"].toInt()), " 组", "见来源页")
@@ -226,7 +234,8 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
             stats << stat("读", r, " " + ru, "峰值 " + rate(hx.peak("dr:" + xid)))
                   << stat("写", w, " " + wu, "峰值 " + rate(hx.peak("dw:" + xid)))
                   << stat("剩余", av, " " + au, opt(x["busy"], [](double b) { return "忙碌 " + num(b * 100, 0) + "% 的时间"; }),
-                          total > 0 && avail / total < 0.05 ? "danger" : "")
+                          total > 0 ? hx::health::classify(hx::health::Metric::FsAvail, avail / total)
+                                    : hx::health::Level::Normal)
                   << stat("已用", us, " " + uu + " / " + bytes(total), QString("%1 个文件系统").arg(nfs))
                   << stat("读过", ra, " " + rau, "开机以来") << stat("写过", wa, " " + wau, "开机以来");
             page["listTitle"] = "上面的文件系统";

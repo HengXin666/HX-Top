@@ -19,6 +19,8 @@ QtObject {
         return i === 0 ? Math.round(v) + " B" : (v < 10 ? v.toFixed(1) : Math.round(v)) + " " + units[i]
     }
     function rate(b) { return bytes(b) + "/s" }
+    // "1 时 05 分", "38 分"
+    function hoursMin(h) { const m = Math.round(h * 60); return m >= 60 ? Math.floor(m / 60) + " 时 " + String(m % 60).padStart(2, "0") + " 分" : m + " 分" }
 
     // surfaces, back to front
     readonly property color window: pick("#141218", "#f4eee9")
@@ -44,9 +46,21 @@ QtObject {
     readonly property color warn: pick("#f3b25e", "#b8741f")
     readonly property color danger: pick("#ff5f7e", "#d43a57")
 
+    // semantic levels from core/health.h, the same everywhere: value text, dots, bars, heat cells, findings.
+    // Normal is quiet (plain text, a green dot); light colours are lowered to 4.5:1 on the sheet
+    readonly property color levelNormal: good
+    readonly property color levelElevated: pick("#f3c775", "#8f6a00")
+    readonly property color levelHigh: pick("#ff9a52", "#b34a06")
+    readonly property color levelCritical: danger
+    readonly property var levelNames: ({ normal: "正常", elevated: "偏高", high: "高", critical: "危险" })
+    function levelColor(l) { return l === "critical" ? levelCritical : l === "high" ? levelHigh : l === "elevated" ? levelElevated : levelNormal }
+    function levelText(l) { return !l || l === "normal" ? text : levelColor(l) }
+    function levelRank(l) { return l === "critical" ? 3 : l === "high" ? 2 : l === "elevated" ? 1 : 0 }
+    function soft(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
+
     // one hue per device kind, used by charts, tiles and the sidebar
     readonly property var series: ({
-        cpu: pink, gpu: violet, mem: sky, swap: polka, disk: brown, net: polka, bat: cream
+        cpu: pink, gpu: violet, mem: sky, swap: polka, disk: brown, net: polka, bat: cream, up: violet
     })
 
     readonly property int radiusSm: 8
@@ -70,6 +84,7 @@ QtObject {
         chevronLeft: "M15 6l-6 6 6 6",
         copy: "M9 9h10v10H9z M5 15V5h10",
         folder: "M3 7h6l2 2h10v10H3z",
-        info: "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M12 11v5 M12 8v.01"
+        info: "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M12 11v5 M12 8v.01",
+        sidebar: "M4 5h16v14H4z M9 5v14"
     })
 }

@@ -23,7 +23,11 @@ HX-Top is a standalone GPL-3.0-or-later task manager by HengXin666: processes gr
 No emoji, glow or gradients; no stock-looking QtQuick Controls (only `Basic` style, restyled by our own components). HX-Top is a standalone project: no fork or upstream wording anywhere.
 
 ## Overview and problems
-- Everything on 总览 leads somewhere: a problem row opens `ProblemDialog` (`Dialogs.problem(key)`, data from `Hx.problemDetail`), stat tiles open their device page, the chart 处理器, top users 来源.
+- Everything on 总览 leads somewhere: a problem or finding row opens `ProblemDialog` (`Dialogs.problem(key)`, data from `Hx.problemDetail`) or the device page that explains it, each card head has a 详情 › link, top users open 来源.
+- Levels (#40): `src/core/health.{h,cpp}` is the one threshold table (normal / elevated / high / critical per metric) and `assess(Devices, cpuRecent)` gives the worst level per page and the findings (title with the value, why with the line crossed, page). `Hx.dev.status`, `Hx.dev.findings`, `Hx.dev.cpu.levels`, `Hx.level(metric, v)` and `Hx.threshold(metric)` expose it; colours are `Theme.level*`, documented in docs/design.md. Never compare a value to a number in QML; ask `Hx.level`.
+- 总览 cards are `qml/pages/overview/*Card.qml`; the process analysis keeps its 15 s sidebar cadence there (top users say 每 15 秒) and SMART is read once from the UDisks cache. `TalkersService` (`src/core/talkers.{h,cpp}`, sock_diag byte counters per TCP socket, summed per program) runs every 5 s only while 总览 is shown, and traces to a pid only our own user's sockets that moved bytes since the last sample (tracing every socket rescanned /proc/*/fd on each new connection and cost more than the rest of the page).
+- Live charts are `Chart.qml` over `SeriesPlot` (C++, scene-graph triangles read straight from `Hx::history`): no Canvas, JavaScript or texture upload per tick. A Repeater over a list rebuilt every tick takes `model: list.length` and reads `list[index]`, so its rows rebind instead of being recreated.
+- The sidebar shows each entry's value, status dot and, for devices, a 30-sample sparkline; it collapses to a 76 px rail (saved in `~/.config/hx-top/ui.ini`).
 - `Problem.why` holds one line per check with the measured value and the threshold (CPU in cores, sizes in bytes, never a bare percent); `Problem.pids` lists every process behind it. Neither is in the CLI JSON.
 
 ## Processes page
@@ -42,16 +46,17 @@ No emoji, glow or gradients; no stock-looking QtQuick Controls (only `Basic` sty
 - Values: show concrete units (cores, GB used / free, W, MHz, Wh, time left); a percent only as a secondary hint (`hx::format::cores`, `hours_min`).
 
 ## Demo switches for headless screenshots (never answered)
-`HX_TOP_PAGE=<page id>` opens the C++/QML app on that page (e.g. `network`).
+`HX_TOP_SIDEBAR_DEMO=collapsed|expanded` sets the rail without saving it; `HX_TOP_OVERVIEW_DEMO=bottom` scrolls 总览 to its end.
+`--page <page id>` opens the app on that page (e.g. `network`).
 `HX_TOP_NETWORK_DEMO=topology` opens 网络 on 拓扑 (with `--page network`), `HX_TOP_TOPOLOGY_DEMO=<node label>` picks that node and shows its card.
 `HX_TOP_STORAGE_DEMO=scan|folded|groups|confirm|clean` (scan opens 磁盘与清理 and scans; folded picks everything; groups also opens one category; confirm opens the confirm step; clean moves everything to the trash, so only ever with a fixture `HOME` and `XDG_DATA_HOME`), `HX_TOP_CLEAN_PACE_MS=<ms>` slows each cleaned item so the progress bar can be captured, `HX_TOP_UPDATE_DEMO=available|downloading|done` (a made-up release), `HX_TOP_DIALOG_DEMO=kill|about|problem` (problem opens the first endable problem's detail sheet).
 
 ## Perf red lines
-No resident daemon; no subprocess polling; main-thread tick target < 4 ms; RSS/CPU are measured, not guessed. Background: 3x slower unfocused, 10x when hidden; hidden windows skip page updates. Charts redraw only while mapped; lists rebuild only when their keys change or every 5 to 15 s.
+No resident daemon; no subprocess polling; main-thread tick target < 4 ms; RSS/CPU are measured, not guessed: `tools/idle-cpu.sh <binary> 60` gives idle CPU on 总览 through `tools/headless-kwin.sh`, total and per named thread (`hx-gather`, each PollingService by class); compare against a main build run back to back, never against an old number. Background: 3x slower unfocused, 10x when hidden; hidden windows skip page updates. Charts redraw only while mapped; lists rebuild only when their keys change or every 5 to 15 s.
 
 ## Testing headless
 Never open windows on the real desktop. Run everything through `tools/headless-kwin.sh [--size 1440x900] [--scale 1.6] -- <command>`: a private nested KWin (`--socket hxtop-wl`, own `XDG_RUNTIME_DIR`, D-Bus and KWin config), `WAYLAND_DISPLAY` set for the command, one run at a time, nice 19, and the whole process group killed when the command ends. Do not hand-roll `kwin_wayland --virtual` with `kill $KW`: the virtual KWin can survive SIGTERM, and every leaked one (with its dbus-daemon and portal) makes the real desktop stutter (#44).
-Screenshots: `tools/headless-kwin.sh -- sh -c 'HX_TOP_PAGE=<id> hx-top & sleep 9; spectacle -b -n -f -o out.png'`. The app uses the real ~/.config; check scale 1.6 and 1.0. The nested fcitx5 dies with the run; the owner's is never touched.
+Screenshots: `tools/headless-kwin.sh -- sh -c 'hx-top --page <id> & sleep 9; spectacle -b -n -f -o out.png'`. The app uses the real ~/.config; check scale 1.6 and 1.0. The nested fcitx5 dies with the run; the owner's is never touched.
 Unit tests: `ctest --test-dir <build>`.
 
 ## Styling

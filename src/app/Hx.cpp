@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QUrl>
+#include <pthread.h>
 
 #include "core/collector.h"
 #include "core/desktop.h"
@@ -45,6 +46,7 @@ Hx::~Hx() {
 }
 
 void Hx::loop(std::stop_token st) {
+    pthread_setname_np(pthread_self(), "hx-gather");
     hx::devices::Worker devices;
     std::optional<hx::Collector> collector;
     hx::origin::RepoCache repos;
@@ -57,8 +59,8 @@ void Hx::loop(std::stop_token st) {
         auto f = std::make_shared<Frame>();
         f->dev = devices.sample();
         // the process analysis runs every 3rd tick while a page lists processes, every 15th for the sidebar
-        bool want = want_.load();
-        if (n % (want ? 3 : 15) == 0) {
+        int every = want_.load() ? 3 : 15;
+        if (n % every == 0) {
             if (!collector) {
                 // a first sample so CPU rates exist on the very first render
                 collector.emplace();
@@ -137,6 +139,12 @@ QVariantList Hx::series(const QString &key) const {
     return out;
 }
 
+const std::deque<double> &Hx::history(const QString &key) const {
+    static const std::deque<double> none;
+    auto it = hist_.find(key);
+    return it == hist_.end() ? none : it->second;
+}
+
 double Hx::peak(const QString &key) const {
     double m = 0;
     if (auto it = hist_.find(key); it != hist_.end())
@@ -179,10 +187,13 @@ void Hx::apply(std::shared_ptr<Frame> f) {
     }
     if (busiest >= 0)
         push("gpu", busiest);
+    double diskIo = 0;
     for (const auto &x : d.disks) {
         push("dr:" + q(x.id), x.a);
         push("dw:" + q(x.id), x.b);
+        diskIo += x.a + x.b;
     }
+    push("disk", diskIo);
     double rx = 0, tx = 0;
     for (const auto &x : d.nics) {
         push("rx:" + q(x.id), x.a);
@@ -192,14 +203,18 @@ void Hx::apply(std::shared_ptr<Frame> f) {
     }
     push("rx", rx);
     push("tx", tx);
+    push("net", rx + tx);
     for (const auto &b : d.bats)
         push("bat:" + q(b.id), b.charge.value_or(0) * 100.0);
+    if (!d.bats.empty())
+        push("bat", d.bats[0].charge.value_or(0) * 100.0);
     if (d.cpu && d.cpu->temp)
         push("ctemp", *d.cpu->temp);
     bool fresh = bool(f->hx);
     if (fresh)
         data_ = f->hx;
     buildDev();
+    buildHealth();
     if (fresh) {
         buildSummary();
         if (wantProcesses_) {
@@ -306,11 +321,14 @@ void Hx::buildDev() {
         const auto &g = d.gpus.back();
         b["gpu"] = g.vramUsed ? q(hx::format::bytes(*g.vramUsed)) : QString(g.asleep ? "休眠" : "—");
     }
-    b["disk"] = QString::number(d.disks.size()) + " 块";
-    double rx = 0;
+    auto rate = [](double v) { return q(hx::format::bytes(std::uint64_t(v))) + "/s"; };
+    double diskIo = 0, net = 0;
+    for (const auto &x : d.disks)
+        diskIo += x.a + x.b;
     for (const auto &x : d.nics)
-        rx += x.a;
-    b["network"] = rx >= 1e6 ? QString::number(rx / 1e6, 'f', 1) + "M" : QString::number(int(rx / 1e3)) + "K";
+        net += x.a + x.b;
+    b["disk"] = rate(diskIo);
+    b["network"] = rate(net);
     if (!d.bats.empty() && d.bats[0].energy)
         b["battery"] = QString::number(int(std::round(*d.bats[0].energy))) + " Wh";
     if (hf)
