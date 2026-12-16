@@ -52,6 +52,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.5" date="2026-12-16">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.5</url>
+      <description translate="no">
+        <p>The overview is now a dashboard that shows every device at a glance: CPU with a per-thread heat strip, memory composition and swap-out, GPU, disks with room left and a SMART chip per drive, the programs moving the most network traffic, power and every readable temperature, and the top users by memory and CPU. Each sidebar entry shows its live value, a status dot and a small history chart, and the sidebar can collapse to a narrow rail that keeps them. Values are coloured by one table of levels (normal, elevated, high, critical), and a needs-attention section lists what crossed a line, with the measured value and the threshold, and opens the page that explains it.</p>
+      </description>
+    </release>
     <release version="0.3.4" date="2026-12-16">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.4</url>
       <description translate="no">
