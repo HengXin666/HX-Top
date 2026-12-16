@@ -10,6 +10,8 @@
 #include <QSet>
 #include <QTest>
 
+#include <algorithm>
+
 using namespace hx::netchain;
 
 namespace {
@@ -119,6 +121,46 @@ private slots:
         QCOMPARE(in->bps, 7000.0);
         QVERIFY(!in->loop);
         QVERIFY(!t.warnings.isEmpty());
+    }
+
+    // The root core's own sockets are unreadable and folded onto it: still one node, the relay.
+    void foldedRootCoreIsOneNode() {
+        const Topology t = machine();
+        int verge = 0;
+        for (const TopoNode &n : t.nodes)
+            if (n.label == QLatin1String("verge-mihomo")) {
+                verge++;
+                QCOMPARE(n.kind, QStringLiteral("proxy"));
+            }
+        QCOMPARE(verge, 1);
+    }
+
+    // A local service that only answers (an editor's server, a dev server) is a program, not a relay.
+    // A relay passes traffic on, answers a controller API or holds a TUN.
+    void localServiceIsNotARelay() {
+        Snapshot s = fixture::machine();
+        s.procs.insert(700, fixture::proc(700, "code"));
+        s.procs.insert(710, fixture::proc(710, "hxb"));
+        s.sockets << fixture::listener(700, 1000, "127.0.0.1", 3000);
+        fixture::pair(s, 710, 47000, 700, 1000, 3000);
+        // the user core keeps its controller but its own outbound is gone
+        s.sockets.erase(
+            std::remove_if(s.sockets.begin(), s.sockets.end(),
+                           [](const Socket &so) { return so.pid == fixture::kPxyCore && so.localPort == 46000; }),
+            s.sockets.end());
+        const Report r = analyze(s);
+        QSet<int> relays;
+        for (const ProxySummary &ps : r.proxies)
+            relays.insert(ps.pid);
+        QVERIFY(!relays.contains(700));
+        QVERIFY(relays.contains(fixture::kBotarkCore)); // passes traffic on, no controller
+        QVERIFY(relays.contains(fixture::kPxyCore));    // controller only
+        QVERIFY(relays.contains(fixture::kVerge));      // TUN holder
+        const Topology t = buildTopology(s, r, machineNics(), machineRoutes());
+        QVERIFY(!nodeById(t, QStringLiteral("proxy:700")));
+        const TopoNode *hxb = nodeByLabel(t, QStringLiteral("hxb"));
+        QVERIFY(hxb);
+        QVERIFY(edgeOf(t, hxb->id, QStringLiteral("if:lo")));
     }
 
     void linkStateAndRates() {
