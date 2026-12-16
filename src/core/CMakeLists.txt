@@ -14,6 +14,7 @@ add_library(hxcore STATIC
     devices/pci.cpp
     devices/sysfs.cpp devices/sysfs.h
     format.cpp format.h
+    health.cpp health.h
     json.cpp json.h
     kill.cpp kill.h
     machine.cpp machine.h
@@ -27,6 +28,7 @@ add_library(hxcore STATIC
     rules.cpp rules.h
     run.cpp run.h
     shares.cpp shares.h
+    talkers.cpp talkers.h
     update.cpp update.h
     update_cli.cpp
     views.cpp views.h
