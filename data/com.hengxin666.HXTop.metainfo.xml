@@ -52,6 +52,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.4" date="2026-12-16">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.4</url>
+      <description translate="no">
+        <p>Network chains are traced hop by hop from live sockets, routing rules and TUN holders, with no list of process names, ports or address pools. Every chain starts at the process that opened it and ends at the internet, the LAN or a local service; a broken chain says the last hop it reached and why, and a loop names the hop it returned to. Relays are recognised by evidence (they hold a TUN, pass traffic on, or answer a controller API), so local services that only answer are no longer shown as proxies, and a core with unreadable sockets appears once in the topology. hx-top --json net chains gains chains[] with head, hops, tail, status, broken and loop.</p>
+      </description>
+    </release>
     <release version="0.3.3" date="2026-12-14">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.3</url>
       <description translate="no">
