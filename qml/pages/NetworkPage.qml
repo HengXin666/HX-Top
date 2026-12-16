@@ -62,7 +62,7 @@ Item {
                 ? (topo.item && topo.item.nodeCount ? topo.item.nodeCount + " 个节点 · " + topo.item.edgeCount + " 条连线 · "
                    + (topo.item.d.totalSockets || 0) + " 条连接 · 每 1 秒刷新" : "正在读取网卡和连接…")
                 : d.totalSockets === undefined ? "正在读取连接…"
-                : d.totalSockets + " 条连接 · " + (d.proxies ? d.proxies.length : 0) + " 个中转进程 · 每 2 秒刷新"
+                : d.totalSockets + " 条连接 · " + (d.proxies ? d.proxies.length : 0) + " 个中转 · 每 2 秒刷新"
         }
 
         Row {

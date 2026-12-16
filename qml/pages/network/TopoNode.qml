@@ -36,7 +36,7 @@ Rectangle {
         : kind === "vpn" ? Theme.cream
         : Theme.pinkInk
     readonly property string kindText: ({
-        process: "程序", others: "程序", proxy: "代理核心", tun: "TUN", nic: "网卡", bridge: "网桥",
+        process: "程序", others: "程序", proxy: "中转", tun: "TUN", nic: "网卡", bridge: "网桥",
         loopback: "回环", vpn: "VPN", virtual: "虚拟网卡", gateway: "网关", internet: "互联网"
     })[kind] || kind
     readonly property bool isIf: rx >= 0 || tx >= 0

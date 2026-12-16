@@ -156,6 +156,8 @@ Report analyze(const Snapshot &s, const Thresholds &t) {
         const Socket &so = s.sockets[i];
         const QString node = tr.headOf.value(i);
         const QString key = groupKey(tr, s, node);
+        // An unreadable socket folded onto a relay has no pid of its own; it belongs to the node's process.
+        const int pid = so.pid ? so.pid : tr.nodes.value(node).pid;
         keyOfNode.insert(node, key);
         rep.totalSockets++;
         if (!so.pid)
@@ -164,10 +166,10 @@ Report analyze(const Snapshot &s, const Thresholds &t) {
         if (g.key.isEmpty()) {
             g.key = key;
             g.name = tr.nodes.value(node).label;
-            g.exe = s.procs.value(so.pid).exe;
+            g.exe = s.procs.value(pid).exe;
         }
-        if (so.pid && !g.pids.contains(so.pid))
-            g.pids.push_back(so.pid);
+        if (pid && !g.pids.contains(pid))
+            g.pids.push_back(pid);
         g.conns++;
         (so.proto == Proto::Tcp ? g.tcp : g.udp)++;
         if (so.proto == Proto::Tcp && so.state == kTcpCloseWait)
@@ -260,14 +262,17 @@ Report analyze(const Snapshot &s, const Thresholds &t) {
     }
     std::sort(rep.hosts.begin(), rep.hosts.end(), [](const HostRow &a, const HostRow &b) { return a.conns > b.conns; });
 
-    // Relays: processes other processes' traffic goes through, and TUN holders.
+    // Relays: TUN holders, and processes other processes connect to that pass traffic on (they have
+    // outbound links of their own) or answer a controller API. A local service that only answers is a tail.
     QHash<int, const ProxyApi *> apis;
     for (const ProxyApi &m : s.apis)
         apis.insert(m.pid, &m);
     QSet<int> relayPids;
-    for (auto it = tr.inbound.cbegin(); it != tr.inbound.cend(); ++it)
-        if (tr.nodes.value(it.key()).pid)
-            relayPids.insert(tr.nodes.value(it.key()).pid);
+    for (auto it = tr.inbound.cbegin(); it != tr.inbound.cend(); ++it) {
+        const int pid = tr.nodes.value(it.key()).pid;
+        if (pid && (!tr.out.value(it.key()).isEmpty() || apis.contains(pid)))
+            relayPids.insert(pid);
+    }
     for (const TunDevice &d : s.tuns)
         if (d.ownerPid)
             relayPids.insert(d.ownerPid);
