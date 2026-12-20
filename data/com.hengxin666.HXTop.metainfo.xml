@@ -52,6 +52,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.6" date="2026-12-20">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.6</url>
+      <description translate="no">
+        <p>A new History page keeps CPU and memory per minute for up to 14 days and snapshots of the busiest processes (top 10 by CPU, top 5 by memory, with parent, user and command line), taken every minute and right away when CPU crosses the alert line, so you can find what was hogging the machine after it calmed down. Optionally a systemd user timer keeps recording while HX-Top is closed (one short run a minute, nothing resident); the same data is in the history, snapshots and record commands. Every chart now has axes with units and shows the time and value under the pointer, as do the bars, the heat strip and the sidebar charts.</p>
+      </description>
+    </release>
     <release version="0.3.5" date="2026-12-16">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.5</url>
       <description translate="no">
