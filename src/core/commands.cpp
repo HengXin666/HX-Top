@@ -13,6 +13,9 @@ int runExplain(Args, bool);
 int runKillGroup(Args, bool);
 int runStorage(Args, bool);
 int runUpdate(Args, bool);
+int runHistoryCli(Args, bool);
+int runSnapshotsCli(Args, bool);
+int runRecordCli(Args, bool);
 
 namespace {
 
@@ -30,7 +33,8 @@ int runVersion(Args, bool) {
 }
 
 constexpr Command kCommands[] = {
-    {"snapshot", "  snapshot [--sample-ms N]       every process with its source, workspace, ports and rule", runSnapshot},
+    {"snapshot", "  snapshot [--sample-ms N]       every process with its source, workspace, ports and rule",
+     runSnapshot},
     {"problems", "  problems [--sample-ms N]       idle-but-heavy, duplicates, sustained CPU, repeated crashes",
      runProblems},
     {"explain", "  explain <pid>                  what a process is, who started it, whether it is safe to close",
@@ -50,18 +54,35 @@ constexpr Command kCommands[] = {
      "  storage health [--no-refresh]  drive health from SMART (UDisks2, no root)\n"
      "  storage map [PATH] [--top N]   biggest entries under PATH (default /home), one filesystem",
      runStorage},
-    {"update",
-     "  update [--check]               check GitHub for a newer AppImage (--check) or install it in place", runUpdate},
+    {"update", "  update [--check]               check GitHub for a newer AppImage (--check) or install it in place",
+     runUpdate},
     {"version", "  version                        HX-Top version and what machine it runs on", runVersion},
-    {"net", "  net chains [--pid N] [--interval-ms N]\n"
-            "                                 per-process proxy chains, proxy-over-proxy, storms, retrans\n"
-            "  net topology [--interval-ms N] interfaces, proxies, programs, gateway as a graph: link state and rates",
+    {"net",
+     "  net chains [--pid N] [--interval-ms N]\n"
+     "                                 per-process proxy chains, proxy-over-proxy, storms, retrans\n"
+     "  net topology [--interval-ms N] interfaces, proxies, programs, gateway as a graph: link state and rates",
      netchain::runNetCli},
     {"network", "  network topology               same as net topology", netchain::runNetCli},
+    {"history",
+     "  history [--since 24h] [--until TIME]\n"
+     "                                 CPU (busy cores) and memory per minute, avg and peak",
+     runHistoryCli},
+    {"snapshots",
+     "  snapshots [--since 1h] [--until TIME] [--limit N] [--pid N] [--spikes] | --at TIME\n"
+     "                                 the top processes recorded at each moment; TIME is 14:05, -30m,\n"
+     "                                 2026-12-20 14:05 or unix seconds",
+     runSnapshotsCli},
+    {"record",
+     "  record [--enable [--every SECS] | --disable | --status]\n"
+     "                                 record once (what the user timer runs), or turn on/off the\n"
+     "                                 systemd user timer that records while HX-Top is closed",
+     runRecordCli},
 };
 
 } // namespace
 
-std::span<const Command> commands() { return kCommands; }
+std::span<const Command> commands() {
+    return kCommands;
+}
 
 } // namespace hx::cli

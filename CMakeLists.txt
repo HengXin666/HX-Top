@@ -11,11 +11,19 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 set(HX_APP_ID com.hengxin666.HXTop)
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 DBus Network Test)
-qt_standard_project_setup(REQUIRES 6.5)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 DBus Network Test)
+qt_standard_project_setup(REQUIRES 6.8)
 qt_policy(SET QTP0004 NEW)
 
 add_subdirectory(src/core)
+
+# HX-UI-Qt (QML module HxUi): chart tooltip, area chart and axis ticks come from here, pinned to a tag
+include(FetchContent)
+FetchContent_Declare(HxUiQt
+    GIT_REPOSITORY https://github.com/HengXin666/HX-UI-Qt.git
+    GIT_TAG v0.3.2
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(HxUiQt)
 
 # hx-top: the CLI dispatch, then the QML GUI (module HXTop: C++ services in src/app, QML under qml/)
 qt_add_executable(hx-top src/app/main.cpp)
@@ -60,6 +68,8 @@ qt_add_qml_module(hx-top
         qml/dialogs/UpdateDialog.qml
         qml/pages/AppsPage.qml
         qml/pages/DevicePage.qml
+        qml/pages/HistoryPage.qml
+        qml/pages/history/SnapshotTable.qml
         qml/pages/OriginsPage.qml
         qml/pages/OverviewPage.qml
         qml/pages/overview/AttentionCard.qml
@@ -77,7 +87,6 @@ qt_add_qml_module(hx-top
         qml/pages/storage/CleanDialog.qml
         qml/pages/storage/CleanProgress.qml
         qml/pages/storage/CleanSection.qml
-        qml/pages/StoragePage.qml
         qml/pages/storage/HealthSection.qml
         qml/pages/storage/SpaceMapSection.qml
         qml/pages/storage/Sunburst.qml
@@ -89,6 +98,8 @@ qt_add_qml_module(hx-top
         src/app/AppInfo.cpp src/app/AppInfo.h
         src/app/DeviceViews.cpp
         src/app/Hx.cpp src/app/Hx.h
+        src/app/HxFormat.cpp
+        src/app/HistoryService.cpp src/app/HistoryService.h
         src/app/HxRows.cpp
         src/app/HxProblem.cpp
         src/app/HxOverview.cpp
@@ -106,6 +117,7 @@ qt_add_qml_module(hx-top
 )
 target_include_directories(hx-top PRIVATE src/app)
 target_link_libraries(hx-top PRIVATE hxcore Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+hxui_link(hx-top)
 target_compile_options(hx-top PRIVATE -Wall -Wextra)
 
 include(CTest)

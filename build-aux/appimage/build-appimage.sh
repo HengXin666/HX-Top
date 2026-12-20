@@ -43,7 +43,9 @@ export PATH=$TOOLS:$PATH
 export APPIMAGE_EXTRACT_AND_RUN=1
 export NO_STRIP=1
 export QMAKE=${QMAKE:-$(command -v qmake6 || command -v qmake)}
-export QML_SOURCES_PATHS=$ROOT/qml
+# HxUi is a static QML module linked into hx-top: the scanner cannot follow `import HxUi`, so scan its
+# sources too, or the Qt modules only it imports (QtQuick.Effects) never reach the AppImage
+export QML_SOURCES_PATHS=$ROOT/qml:$BUILD/_deps/hxuiqt-src/src
 # Wayland and X11 both; the Wayland platform plugin names differ between Qt versions
 QT_PLUGINS=$("$QMAKE" -query QT_INSTALL_PLUGINS)
 EXTRA_PLATFORM_PLUGINS=$(cd "$QT_PLUGINS/platforms" && ls libqwayland*.so 2>/dev/null | paste -sd';' || true)

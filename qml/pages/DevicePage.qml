@@ -56,13 +56,7 @@ Item {
                         }
                     }
                     Chart { Layout.fillWidth: true; Layout.fillHeight: true; lines: page.spec.lines || []; max: page.spec.max || 0 }
-                    RowLayout {
-                        Text { text: "84 秒前"; color: Theme.textFaint; font.pixelSize: 10 }
-                        Item { Layout.fillWidth: true }
-                        Text { text: page.spec.axis || ""; color: Theme.textFaint; font.pixelSize: 10 }
-                        Item { Layout.fillWidth: true }
-                        Text { text: "现在"; color: Theme.textFaint; font.pixelSize: 10 }
-                    }
+                    Text { Layout.alignment: Qt.AlignHCenter; text: page.spec.axis || ""; color: Theme.textFaint; font.pixelSize: 10; visible: text !== "" }
                 }
             }
             Card {

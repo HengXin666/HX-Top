@@ -32,7 +32,8 @@ Card {
             Layout.fillWidth: true
             implicitHeight: 8
             total: card.hasVram ? card.g.vramTotal : 1
-            segments: card.hasVram ? [{ value: card.g.vramUsed, color: Theme.levelRank(card.vramLevel) >= 2 ? Theme.levelColor(card.vramLevel) : Theme.series.gpu }] : []
+            totalText: card.hasVram ? "共 " + Theme.bytes(card.g.vramTotal) : ""
+            segments: card.hasVram ? [{ value: card.g.vramUsed, name: "显存已用", text: Theme.bytes(card.g.vramUsed) + " (" + (card.g.vramUsed / Math.max(card.g.vramTotal, 1) * 100).toFixed(0) + "%)", color: Theme.levelRank(card.vramLevel) >= 2 ? Theme.levelColor(card.vramLevel) : Theme.series.gpu }] : []
         }
         RowLayout {
             visible: card.live
@@ -48,9 +49,8 @@ Card {
             visible: card.live
             Layout.fillWidth: true
             Layout.fillHeight: true
-            showGrid: false
             lineWidth: 1.5
-            lines: card.g ? [{ key: "gpu:" + card.g.id, series: "gpu", main: true }] : []
+            lines: card.g ? [{ key: "gpu:" + card.g.id, name: "显卡占用", series: "gpu", main: true }] : []
         }
         Item { Layout.fillHeight: true; visible: !card.live }
     }

@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Layouts
 import HXTop
+import HxUi as Ui
 
 Item {
     id: r
@@ -12,6 +13,8 @@ Item {
     property color tint: Theme.pink
     property var hints: []
     property bool showIcon: false
+    // what hovering the row says; the name, value and share by default
+    property string tip: name + "  " + value + (frac >= 0 ? "  ·  " + (frac * 100).toFixed(frac < 0.1 ? 1 : 0) + "%" : "") + (sub !== "" ? "\n" + sub : "")
     implicitHeight: 52
     RowLayout {
         anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 8 }
@@ -33,4 +36,6 @@ Item {
         color: Theme.line
         Rectangle { width: parent.width * Math.min(Math.max(r.frac, 0), 1); height: parent.height; radius: 2; color: r.tint }
     }
+    HoverHandler { id: rowHover }
+    Ui.Tooltip { shown: rowHover.hovered; delay: 300; text: r.tip }
 }

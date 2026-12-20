@@ -44,11 +44,10 @@ Card {
         }
         Chart {
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            showGrid: false
+            Layout.preferredHeight: 72
             max: 0
             lineWidth: 1.5
-            lines: [{ key: "disk", series: "disk", main: true }]
+            lines: [{ key: "disk", name: "读写合计", series: "disk", main: true }]
         }
         Repeater {
             model: card.filesystems.length
@@ -68,7 +67,8 @@ Card {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 3 }
                     implicitHeight: 5
                     total: fsRow.fs.total
-                    segments: [{ value: fsRow.fs.total - fsRow.fs.avail, color: Theme.levelRank(fsRow.lv) >= 1 ? Theme.levelColor(fsRow.lv) : Theme.series.disk }]
+                    totalText: fsRow.fs.mount + "  共 " + Theme.bytes(fsRow.fs.total) + ", 剩 " + Theme.bytes(fsRow.fs.avail)
+                    segments: [{ value: fsRow.fs.total - fsRow.fs.avail, name: "已用", text: Theme.bytes(fsRow.fs.total - fsRow.fs.avail) + " (" + ((fsRow.fs.total - fsRow.fs.avail) / Math.max(fsRow.fs.total, 1) * 100).toFixed(0) + "%)", color: Theme.levelRank(fsRow.lv) >= 1 ? Theme.levelColor(fsRow.lv) : Theme.series.disk }]
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: Dialogs.go("storage") }

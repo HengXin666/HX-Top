@@ -254,7 +254,8 @@ Item {
                 showGrid: false
                 lineWidth: 1.25
                 max: item.spark ? item.spark.max : 100
-                lines: item.spark ? [{ key: item.spark.key, series: item.spark.series, main: true }] : []
+                axes: false
+                lines: item.spark ? [{ key: item.spark.key, name: item.text, series: item.spark.series, main: true }] : []
             }
             Text {
                 text: item.value

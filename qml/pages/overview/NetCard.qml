@@ -26,11 +26,10 @@ Card {
         }
         Chart {
             Layout.fillWidth: true
-            Layout.preferredHeight: 56
-            showGrid: false
+            Layout.preferredHeight: 76
             max: 0
             lineWidth: 1.5
-            lines: [{ key: "tx", series: "up", main: false }, { key: "rx", series: "net", main: true }]
+            lines: [{ key: "tx", name: "上传", series: "up", main: false }, { key: "rx", name: "下载", series: "net", main: true }]
         }
         Text { text: "收发最多的程序 · 按 TCP 连接, 每 5 秒"; color: Theme.textFaint; font.pixelSize: 11 }
         Repeater {

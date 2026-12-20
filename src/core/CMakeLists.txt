@@ -15,6 +15,12 @@ add_library(hxcore STATIC
     devices/sysfs.cpp devices/sysfs.h
     format.cpp format.h
     health.cpp health.h
+    history/cli.cpp
+    history/history.h
+    history/recorder.cpp history/recorder.h
+    history/sample.cpp
+    history/store.cpp
+    history/timer.cpp history/timer.h
     json.cpp json.h
     kill.cpp kill.h
     machine.cpp machine.h

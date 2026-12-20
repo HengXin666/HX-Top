@@ -11,6 +11,8 @@
 #include "core/collector.h"
 #include "core/desktop.h"
 #include "core/format.h"
+#include "core/health.h"
+#include "core/history/recorder.h"
 #include "core/machine.h"
 #include "core/ports.h"
 #include "core/storage/suggest.h"
@@ -20,9 +22,13 @@ namespace {
 constexpr int kHistory = 85;
 constexpr int kTickMs = 1000;
 
-qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
+qint64 nowMs() {
+    return QDateTime::currentMSecsSinceEpoch();
+}
 
-QString q(const std::string &s) { return QString::fromStdString(s); }
+QString q(const std::string &s) {
+    return QString::fromStdString(s);
+}
 
 QVariantList infoList(const hx::devices::Info &info) {
     QVariantList out;
@@ -48,6 +54,9 @@ Hx::~Hx() {
 void Hx::loop(std::stop_token st) {
     pthread_setname_np(pthread_self(), "hx-gather");
     hx::devices::Worker devices;
+    // CPU/memory history and Top snapshots on disk, written from this thread (core/history)
+    hx::history::Recorder recorder(hx::history::dir());
+    const double spikeAt = hx::health::threshold(hx::health::Metric::CpuBusy).high;
     std::optional<hx::Collector> collector;
     hx::origin::RepoCache repos;
     std::map<int, std::vector<std::uint16_t>> ports;
@@ -58,6 +67,9 @@ void Hx::loop(std::stop_token st) {
     while (!st.stop_requested()) {
         auto f = std::make_shared<Frame>();
         f->dev = devices.sample();
+        if (f->dev.cpu && f->dev.mem)
+            recorder.tick(nowMs(), f->dev.cpu->total, int(f->dev.cpu->threads.size()), f->dev.mem->used(),
+                          f->dev.mem->total, spikeAt);
         // the process analysis runs every 3rd tick while a page lists processes, every 15th for the sidebar
         int every = want_.load() ? 3 : 15;
         if (n % every == 0) {
@@ -163,11 +175,16 @@ double Hx::mean(const QString &key) const {
     return s / double(it->second.size());
 }
 
-double Hx::uptime() const { return hx::machine::uptimeSecs().value_or(0); }
+double Hx::uptime() const {
+    return hx::machine::uptimeSecs().value_or(0);
+}
 
 void Hx::apply(std::shared_ptr<Frame> f) {
     devices_ = std::move(f->dev);
     const auto &d = devices_;
+    times_.push_back(nowMs());
+    while (times_.size() > kHistory)
+        times_.pop_front();
     if (d.cpu)
         push("cpu", d.cpu->total * 100.0);
     if (d.mem) {
@@ -210,6 +227,12 @@ void Hx::apply(std::shared_ptr<Frame> f) {
         push("bat", d.bats[0].charge.value_or(0) * 100.0);
     if (d.cpu && d.cpu->temp)
         push("ctemp", *d.cpu->temp);
+    // the first frame has no earlier reading to take CPU and I/O rates from: it would start every line (and the
+    // hover readout) at a false 0, so the history starts with the second frame
+    if (times_.size() == 1 && d.cpu && d.cpu->total == 0) {
+        times_.clear();
+        hist_.clear();
+    }
     bool fresh = bool(f->hx);
     if (fresh)
         data_ = f->hx;
@@ -254,19 +277,26 @@ void Hx::buildDev() {
                                {"info", infoList(d.cpu->info)}};
     }
     if (d.mem)
-        m["mem"] = QVariantMap{{"total", double(d.mem->total)},       {"used", double(d.mem->used())},
-                               {"avail", double(d.mem->avail)},       {"swapTotal", double(d.mem->swapTotal)},
+        m["mem"] = QVariantMap{{"total", double(d.mem->total)},         {"used", double(d.mem->used())},
+                               {"avail", double(d.mem->avail)},         {"swapTotal", double(d.mem->swapTotal)},
                                {"swapUsed", double(d.mem->swapUsed())}, {"swapFree", double(d.mem->swapFree)},
-                               {"cached", double(d.mem->cached)},     {"swapOut", d.mem->swapOutRate}};
+                               {"cached", double(d.mem->cached)},       {"swapOut", d.mem->swapOutRate}};
     QVariantList gpus;
     for (const auto &g : d.gpus) {
         auto opt = [](const std::optional<double> &v) { return v ? QVariant(*v) : QVariant(); };
-        gpus.push_back(QVariantMap{
-            {"id", q(g.id)}, {"name", q(g.name)}, {"usage", opt(g.usage)},
-            {"vramUsed", g.vramUsed ? QVariant(double(*g.vramUsed)) : QVariant()},
-            {"vramTotal", g.vramTotal ? QVariant(double(*g.vramTotal)) : QVariant()}, {"temp", opt(g.temp)},
-            {"power", opt(g.power)}, {"clock", opt(g.clock)}, {"vramClock", opt(g.vramClock)},
-            {"encode", opt(g.encode)}, {"decode", opt(g.decode)}, {"asleep", g.asleep}, {"info", infoList(g.info)}});
+        gpus.push_back(QVariantMap{{"id", q(g.id)},
+                                   {"name", q(g.name)},
+                                   {"usage", opt(g.usage)},
+                                   {"vramUsed", g.vramUsed ? QVariant(double(*g.vramUsed)) : QVariant()},
+                                   {"vramTotal", g.vramTotal ? QVariant(double(*g.vramTotal)) : QVariant()},
+                                   {"temp", opt(g.temp)},
+                                   {"power", opt(g.power)},
+                                   {"clock", opt(g.clock)},
+                                   {"vramClock", opt(g.vramClock)},
+                                   {"encode", opt(g.encode)},
+                                   {"decode", opt(g.decode)},
+                                   {"asleep", g.asleep},
+                                   {"info", infoList(g.info)}});
     }
     m["gpus"] = gpus;
     auto io = [&](const std::vector<hx::devices::IoSample> &list) {
@@ -289,10 +319,16 @@ void Hx::buildDev() {
     QVariantList bats;
     for (const auto &b : d.bats) {
         auto opt = [](const std::optional<double> &v) { return v ? QVariant(*v) : QVariant(); };
-        bats.push_back(QVariantMap{{"id", q(b.id)},          {"name", q(b.name)},       {"charge", opt(b.charge)},
-                                   {"power", opt(b.power)},  {"health", opt(b.health)}, {"energy", opt(b.energy)},
-                                   {"energyFull", opt(b.energyFull)}, {"state", q(b.state)},
-                                   {"charging", b.charging}, {"info", infoList(b.info)}});
+        bats.push_back(QVariantMap{{"id", q(b.id)},
+                                   {"name", q(b.name)},
+                                   {"charge", opt(b.charge)},
+                                   {"power", opt(b.power)},
+                                   {"health", opt(b.health)},
+                                   {"energy", opt(b.energy)},
+                                   {"energyFull", opt(b.energyFull)},
+                                   {"state", q(b.state)},
+                                   {"charging", b.charging},
+                                   {"info", infoList(b.info)}});
     }
     m["bats"] = bats;
     QVariantList fs;
@@ -301,9 +337,9 @@ void Hx::buildDev() {
     const hx::storage::Filesystem *hf = d.fs && home ? hx::storage::containing(*d.fs, *home) : nullptr;
     if (d.fs)
         for (const auto &f : *d.fs) {
-            QVariantMap e{{"device", q(f.device)}, {"mount", q(f.mount)}, {"type", q(f.fsType)},
+            QVariantMap e{{"device", q(f.device)},    {"mount", q(f.mount)},    {"type", q(f.fsType)},
                           {"total", double(f.total)}, {"used", double(f.used)}, {"avail", double(f.avail)},
-                          {"full", f.isFull()}, {"system", f.isSystem()}};
+                          {"full", f.isFull()},       {"system", f.isSystem()}};
             fs.push_back(e);
             if (&f == hf)
                 homeFs = e;
@@ -372,6 +408,10 @@ QString Hx::monogram(const QString &name, int letters) const {
     return q(hx::desktop::monogram(name.toStdString(), letters));
 }
 
-void Hx::copyText(const QString &text) const { QGuiApplication::clipboard()->setText(text); }
+void Hx::copyText(const QString &text) const {
+    QGuiApplication::clipboard()->setText(text);
+}
 
-void Hx::openFolder(const QString &path) const { QDesktopServices::openUrl(QUrl::fromLocalFile(path)); }
+void Hx::openFolder(const QString &path) const {
+    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}

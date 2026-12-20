@@ -4,6 +4,7 @@ import QtCore
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import HxUi as Ui
 
 ApplicationWindow {
     id: win
@@ -43,6 +44,9 @@ ApplicationWindow {
     function toggleMaximized() { maximized ? showNormal() : showMaximized() }
 
     Binding { target: Hx; property: "windowState"; value: win.hiddenNow ? 2 : win.active ? 0 : 1 }
+    // HX-UI-Qt components (chart tooltips, the history chart) follow our light/dark and pink
+    Binding { target: Ui.Theme; property: "mode"; value: Theme.dark ? "dark" : "light" }
+    Binding { target: Ui.Theme; property: "brandOverride"; value: Theme.pink }
 
     Connections {
         target: Dialogs
