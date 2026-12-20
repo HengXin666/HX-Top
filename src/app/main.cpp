@@ -4,6 +4,8 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 
+#include <HxUi/HxUi.h>
+
 #include "IconProvider.h"
 #include "core/cli.h"
 #include "hx_version.h"

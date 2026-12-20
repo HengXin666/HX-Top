@@ -28,7 +28,10 @@ Card {
             Layout.fillWidth: true
             implicitHeight: 12
             total: card.total
-            segments: [{ value: card.used, color: card.usedColor }, { value: card.cache, color: Theme.soft(Theme.series.mem, 0.38) }]
+            demoKey: "mem"
+            totalText: "空闲  " + Theme.bytes(card.free) + "\n共 " + Theme.bytes(card.total)
+            segments: [{ value: card.used, color: card.usedColor, name: "已用", text: Theme.bytes(card.used) + " (" + (card.used / Math.max(card.total, 1) * 100).toFixed(0) + "%)" },
+                       { value: card.cache, color: Theme.soft(Theme.series.mem, 0.38), name: "缓存", text: Theme.bytes(card.cache) }]
         }
         RowLayout {
             Layout.fillWidth: true
@@ -47,7 +50,8 @@ Card {
                 Layout.fillWidth: true
                 implicitHeight: 6
                 total: card.mem.swapTotal || 1
-                segments: [{ value: card.mem.swapUsed || 0, color: Theme.series.swap }]
+                totalText: "共 " + Theme.bytes(card.mem.swapTotal || 0)
+                segments: [{ value: card.mem.swapUsed || 0, color: Theme.series.swap, name: "交换区已用", text: Theme.bytes(card.mem.swapUsed || 0) }]
             }
             Text { text: Theme.bytes(card.mem.swapUsed || 0) + " / " + Theme.bytes(card.mem.swapTotal || 0); color: Theme.textDim; font.pixelSize: 12; font.family: Theme.monoFamily }
         }
@@ -59,9 +63,8 @@ Card {
         Chart {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            showGrid: false
             lineWidth: 1.5
-            lines: [{ key: "mem", series: "mem", main: true }]
+            lines: [{ key: "mem", name: "已用", series: "mem", main: true }]
         }
     }
 

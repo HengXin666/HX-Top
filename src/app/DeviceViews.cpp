@@ -12,10 +12,18 @@
 
 namespace {
 
-QString q(const std::string &s) { return QString::fromStdString(s); }
-QString bytes(double b) { return q(hx::format::bytes(std::uint64_t(std::max(b, 0.0)))); }
-QString rate(double bps) { return bytes(bps) + "/s"; }
-QString num(double v, int prec) { return QString::number(v, 'f', prec); }
+QString q(const std::string &s) {
+    return QString::fromStdString(s);
+}
+QString bytes(double b) {
+    return q(hx::format::bytes(std::uint64_t(std::max(b, 0.0))));
+}
+QString rate(double bps) {
+    return bytes(bps) + "/s";
+}
+QString num(double v, int prec) {
+    return QString::number(v, 'f', prec);
+}
 // "3.1 GB" -> ("3.1", "GB")
 std::pair<QString, QString> split(const QString &s) {
     auto i = s.indexOf(' ');
@@ -26,7 +34,10 @@ std::pair<QString, QString> split(const QString &s) {
 QVariantMap stat(const QString &label, const QString &value, const QString &unit, const QString &sub,
                  hx::health::Level level = hx::health::Level::Normal) {
     auto lv = hx::health::key(level);
-    return {{"label", label}, {"value", value}, {"unit", unit}, {"sub", sub},
+    return {{"label", label},
+            {"value", value},
+            {"unit", unit},
+            {"sub", sub},
             {"level", QString::fromUtf8(lv.data(), qsizetype(lv.size()))}};
 }
 hx::health::Level levelOf(hx::health::Metric m, const QVariant &v) {
@@ -37,11 +48,13 @@ QVariantMap item(const QString &name, const QString &sub, const QString &value, 
     return {{"name", name}, {"sub", sub}, {"value", value}, {"frac", frac}};
 }
 
-QVariantMap line(const QString &key, const QString &series, bool main) {
-    return {{"key", key}, {"series", series}, {"main", main}};
+QVariantMap line(const QString &key, const QString &series, bool main, const QString &name) {
+    return {{"key", key}, {"series", series}, {"main", main}, {"name", name}};
 }
 
-QString opt(const QVariant &v, const std::function<QString(double)> &f) { return v.isValid() ? f(v.toDouble()) : "—"; }
+QString opt(const QVariant &v, const std::function<QString(double)> &f) {
+    return v.isValid() ? f(v.toDouble()) : "—";
+}
 
 QString timeLeft(const QVariantMap &b) {
     if (!b["power"].isValid() || !b["energy"].isValid() || b["power"].toDouble() < 0.1)
@@ -66,10 +79,10 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
             return {};
         double n = c["count"].toDouble();
         page["subtitle"] = c["name"].toString() + " · " + QString::number(int(n)) + " 线程";
-        lines << line("cpu", "cpu", true);
+        lines << line("cpu", "cpu", true, "处理器");
         page["max"] = 100;
         page["legend"] = QVariantList{QVariantMap{{"label", "处理器"}, {"series", "cpu"}}};
-        page["axis"] = "每秒一个点 · 纵轴 0–100%";
+        page["axis"] = "每秒一个点, 窗口在后台时变慢 · 悬停看那一刻的值";
         page["value"] = num(c["total"].toDouble() * n, 1) + " / " + QString::number(int(n)) + " 核";
         page["valueSub"] = QString("在忙的核 · 峰值 %1 · 平均 %2 核 · 占 %3%")
                                .arg(pink(num(hx.peak("cpu") / 100 * n, 1) + " 核"))
@@ -81,7 +94,8 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
               << stat("满载线程", QString::number(c["fullThreads"].toInt()), QString(" / %1").arg(int(n)),
                       QString("%1 个几乎闲着").arg(c["idleThreads"].toInt()))
               << stat("负载", num(c["load1"].toDouble(), 2), "",
-                      QString("5 分钟 %1 · 15 分钟 %2").arg(num(c["load5"].toDouble(), 2), num(c["load15"].toDouble(), 2)))
+                      QString("5 分钟 %1 · 15 分钟 %2")
+                          .arg(num(c["load5"].toDouble(), 2), num(c["load15"].toDouble(), 2)))
               << stat("进程", QString::number(hx.summary()["procCount"].toInt()), " 个", "正在运行")
               << stat("开机", num(hx.uptime() / 3600.0, 1), " 时", "已开机");
         page["listTitle"] = "最忙的进程";
@@ -106,11 +120,11 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
             return {};
         double total = m["total"].toDouble(), swapTotal = m["swapTotal"].toDouble();
         page["subtitle"] = "共 " + bytes(total) + " · 交换 " + bytes(swapTotal);
-        lines << line("swap", "swap", false) << line("mem", "mem", true);
+        lines << line("swap", "swap", false, "交换") << line("mem", "mem", true, "内存");
         page["max"] = 100;
         page["legend"] = QVariantList{QVariantMap{{"label", "内存"}, {"series", "mem"}},
                                       QVariantMap{{"label", "交换"}, {"series", "swap"}}};
-        page["axis"] = "每秒一个点 · 纵轴 0–100%";
+        page["axis"] = "每秒一个点, 窗口在后台时变慢 · 悬停看那一刻的值";
         page["value"] = bytes(m["used"].toDouble()) + " / " + bytes(total);
         page["valueSub"] = QString("已用 · 还能用 %1 · 峰值 %2")
                                .arg(bytes(m["avail"].toDouble()), pink(bytes(hx.peak("mem") / 100 * total)));
@@ -130,7 +144,8 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
         page["listDesc"] = "按来源合计内存加交换";
         for (const auto &g : hx.summary()["topGroups"].toList()) {
             auto r = g.toMap();
-            list << item(r["label"].toString(), r["kind"].toString(), bytes(r["bytes"].toDouble()), r["frac"].toDouble());
+            list << item(r["label"].toString(), r["kind"].toString(), bytes(r["bytes"].toDouble()),
+                         r["frac"].toDouble());
         }
         info = QVariantList{QVariantMap{{"k", "总量"}, {"v", bytes(total)}},
                             QVariantMap{{"k", "交换总量"}, {"v", bytes(swapTotal)}},
@@ -139,7 +154,10 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
     } else if (id == "gpu" || id == "disk" || id == "network" || id == "battery") {
         auto all = dev[id == "gpu" ? "gpus" : id == "disk" ? "disks" : id == "network" ? "nics" : "bats"].toList();
         if (all.isEmpty())
-            return QVariantMap{{"id", id}, {"empty", id == "gpu" ? "没有找到显卡" : id == "battery" ? "没有电池" : "没有找到设备"}};
+            return QVariantMap{{"id", id},
+                               {"empty", id == "gpu"       ? "没有找到显卡"
+                                         : id == "battery" ? "没有电池"
+                                                           : "没有找到设备"}};
         for (const auto &x : all)
             tabs << x.toMap()["name"];
         index = std::clamp(index, 0, int(all.size()) - 1);
@@ -152,12 +170,14 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
                 if (kv.toMap()["k"] == "驱动")
                     drv = kv.toMap()["v"].toString();
             page["subtitle"] = x["name"].toString() + " · 驱动 " + drv;
-            lines << line("vram:" + xid, "mem", false) << line("gpu:" + xid, "gpu", true);
+            lines << line("vram:" + xid, "mem", false, "显存") << line("gpu:" + xid, "gpu", true, "显卡");
             page["max"] = 100;
             page["legend"] = QVariantList{QVariantMap{{"label", "使用率 %"}, {"series", "gpu"}},
                                           QVariantMap{{"label", "显存 %"}, {"series", "mem"}}};
-            page["axis"] = "每秒一个点 · 纵轴 0–100%";
-            QString busy = x["asleep"].toBool() ? "显卡在休眠" : opt(x["usage"], [](double u) { return "使用率 " + num(u * 100, 0) + "%"; });
+            page["axis"] = "每秒一个点, 窗口在后台时变慢 · 悬停看那一刻的值";
+            QString busy = x["asleep"].toBool()
+                               ? "显卡在休眠"
+                               : opt(x["usage"], [](double u) { return "使用率 " + num(u * 100, 0) + "%"; });
             QStringList extra;
             if (x["power"].isValid())
                 extra << num(x["power"].toDouble(), 0) + " W";
@@ -172,7 +192,9 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
                 page["value"] = extra.isEmpty() ? (x["asleep"].toBool() ? "休眠中" : "—") : extra.first();
                 page["valueSub"] = busy + (extra.size() > 1 ? " · " + extra.mid(1).join(" · ") : "");
             }
-            auto engine = [](const QVariant &v) { return !v.isValid() ? QString("—") : v.toDouble() > 0 ? "在用" : "闲着"; };
+            auto engine = [](const QVariant &v) {
+                return !v.isValid() ? QString("—") : v.toDouble() > 0 ? "在用" : "闲着";
+            };
             if (x["vramUsed"].isValid()) {
                 auto [v, vu] = split(bytes(x["vramUsed"].toDouble()));
                 stats << stat("显存", v, " " + vu + " / " + bytes(x["vramTotal"].toDouble()),
@@ -193,19 +215,20 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
             page["listTitle"] = "各项占用";
             page["listDesc"] = "驱动给出的数字";
             if (x["vramUsed"].isValid())
-                list << item("显存", "共 " + bytes(x["vramTotal"].toDouble()),
-                             bytes(x["vramUsed"].toDouble()), x["vramUsed"].toDouble() / std::max(1.0, x["vramTotal"].toDouble()));
+                list << item("显存", "共 " + bytes(x["vramTotal"].toDouble()), bytes(x["vramUsed"].toDouble()),
+                             x["vramUsed"].toDouble() / std::max(1.0, x["vramTotal"].toDouble()));
             if (x["power"].isValid())
                 list << item("功耗", QString("84 秒内最高 %1 W").arg(num(hx.peak("gpow:" + xid), 0)),
                              num(x["power"].toDouble(), 1) + " W");
-            list << item("使用率", opt(x["clock"], [](double c) { return "图形和计算 · 核心 " + num(c / 1e6, 0) + " MHz"; }),
+            list << item("使用率",
+                         opt(x["clock"], [](double c) { return "图形和计算 · 核心 " + num(c / 1e6, 0) + " MHz"; }),
                          opt(x["usage"], [](double u) { return num(u * 100, 0) + "%"; }), x["usage"].toDouble());
         } else if (id == "disk") {
             page["subtitle"] = "/dev/" + xid + " · " + x["kind"].toString();
-            lines << line("dw:" + xid, "swap", false) << line("dr:" + xid, "disk", true);
+            lines << line("dw:" + xid, "swap", false, "写入") << line("dr:" + xid, "disk", true, "读取");
             page["legend"] = QVariantList{QVariantMap{{"label", "读"}, {"series", "disk"}},
                                           QVariantMap{{"label", "写"}, {"series", "swap"}}};
-            page["axis"] = "每秒一个点 · 纵轴随最大值";
+            page["axis"] = "每秒一个点, 纵轴随最大值 · 悬停看那一刻的值";
             page["rate"] = true;
             double total = 0, used = 0, avail = 0;
             int nfs = 0;
@@ -218,7 +241,8 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
                 used += fm["used"].toDouble();
                 avail += fm["avail"].toDouble();
                 list << item(fm["mount"].toString(), fm["device"].toString() + " · " + fm["type"].toString(),
-                             "剩 " + bytes(fm["avail"].toDouble()), fm["used"].toDouble() / std::max(1.0, fm["total"].toDouble()));
+                             "剩 " + bytes(fm["avail"].toDouble()),
+                             fm["used"].toDouble() / std::max(1.0, fm["total"].toDouble()));
             }
             QString busyText = opt(x["busy"], [](double b) { return " · 忙碌 " + num(b * 100, 0) + "% 的时间"; });
             if (!x["busy"].isValid())
@@ -233,7 +257,8 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
             auto [wa, wau] = split(bytes(x["totalB"].toDouble()));
             stats << stat("读", r, " " + ru, "峰值 " + rate(hx.peak("dr:" + xid)))
                   << stat("写", w, " " + wu, "峰值 " + rate(hx.peak("dw:" + xid)))
-                  << stat("剩余", av, " " + au, opt(x["busy"], [](double b) { return "忙碌 " + num(b * 100, 0) + "% 的时间"; }),
+                  << stat("剩余", av, " " + au,
+                          opt(x["busy"], [](double b) { return "忙碌 " + num(b * 100, 0) + "% 的时间"; }),
                           total > 0 ? hx::health::classify(hx::health::Metric::FsAvail, avail / total)
                                     : hx::health::Level::Normal)
                   << stat("已用", us, " " + uu + " / " + bytes(total), QString("%1 个文件系统").arg(nfs))
@@ -242,10 +267,10 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
             page["listDesc"] = "挂载点和用量";
         } else if (id == "network") {
             page["subtitle"] = x["name"].toString() + " · " + x["kind"].toString();
-            lines << line("tx:" + xid, "swap", false) << line("rx:" + xid, "net", true);
+            lines << line("tx:" + xid, "swap", false, "上传") << line("rx:" + xid, "net", true, "下载");
             page["legend"] = QVariantList{QVariantMap{{"label", "下行"}, {"series", "net"}},
                                           QVariantMap{{"label", "上行"}, {"series", "swap"}}};
-            page["axis"] = "每秒一个点 · 纵轴随最大值";
+            page["axis"] = "每秒一个点, 纵轴随最大值 · 悬停看那一刻的值";
             page["rate"] = true;
             page["value"] = rate(x["a"].toDouble());
             page["valueSub"] = "下行 · 上行 " + pink(rate(x["b"].toDouble()));
@@ -269,15 +294,14 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
         } else {
             auto left = timeLeft(x);
             page["subtitle"] = x["name"].toString() + " · " + x["state"].toString();
-            lines << line("bat:" + xid, "bat", true);
+            lines << line("bat:" + xid, "bat", true, "电量");
             page["max"] = 100;
             page["legend"] = QVariantList{QVariantMap{{"label", "电量"}, {"series", "bat"}}};
-            page["axis"] = "每秒一个点 · 纵轴 电量 0–100%";
+            page["axis"] = "每秒一个点 · 悬停看那一刻的电量";
             auto pct = opt(x["charge"], [](double c) { return num(c * 100, 0) + "%"; });
             if (x["energy"].isValid() && x["energyFull"].isValid()) {
                 page["value"] = num(x["energy"].toDouble(), 1) + " / " + num(x["energyFull"].toDouble(), 1) + " Wh";
-                page["valueSub"] = "剩余电量 · " +
-                                   pink(opt(x["power"], [](double p) { return num(p, 1) + " W"; })) +
+                page["valueSub"] = "剩余电量 · " + pink(opt(x["power"], [](double p) { return num(p, 1) + " W"; })) +
                                    (left.isEmpty() ? "" : " · " + left) + " · " + pct;
             } else {
                 page["value"] = pct;
@@ -287,9 +311,12 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
             stats << stat("剩余", opt(x["energy"], [](double e) { return num(e, 1); }),
                           " / " + opt(x["energyFull"], [](double f) { return num(f, 1); }) + " Wh",
                           x["state"].toString() + " · " + pct)
-                  << stat(x["charging"].toBool() ? "充满还要" : "还能用", left.isEmpty() ? "—" : left, "", "按现在的功率估算")
+                  << stat(x["charging"].toBool() ? "充满还要" : "还能用", left.isEmpty() ? "—" : left, "",
+                          "按现在的功率估算")
                   << stat("功率", opt(x["power"], [](double v) { return num(v, 1); }), " W",
-                          !x["power"].isValid() || p < 0.1 ? "没有充放电" : x["charging"].toBool() ? "在充电" : "在放电")
+                          !x["power"].isValid() || p < 0.1 ? "没有充放电"
+                          : x["charging"].toBool()         ? "在充电"
+                                                           : "在放电")
                   << stat("满电容量", opt(x["energyFull"], [](double f) { return num(f, 1); }), " Wh",
                           opt(x["health"], [](double h) { return "设计容量的 " + num(h * 100, 0) + "%"; }))
                   << stat("接电", x["charging"].toBool() ? "是" : "否", "", "")
@@ -311,4 +338,6 @@ QVariantMap devicePageFor(const Hx &hx, const QString &id, int index) {
     return page;
 }
 
-QVariantMap Hx::devicePage(const QString &id, int index) const { return devicePageFor(*this, id, index); }
+QVariantMap Hx::devicePage(const QString &id, int index) const {
+    return devicePageFor(*this, id, index);
+}

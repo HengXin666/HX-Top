@@ -53,7 +53,7 @@ Card {
             Layout.fillWidth: true
             implicitHeight: 8
             total: 1
-            segments: card.bat ? [{ value: card.bat.charge || 0, color: card.draining && Theme.levelRank(card.batLevel) >= 1 ? Theme.levelColor(card.batLevel) : Theme.series.bat }] : []
+            segments: card.bat ? [{ value: card.bat.charge || 0, name: "电量", text: ((card.bat.charge || 0) * 100).toFixed(0) + "%" + (card.bat.energy !== undefined ? " · " + card.bat.energy.toFixed(1) + " Wh" : ""), color: card.draining && Theme.levelRank(card.batLevel) >= 1 ? Theme.levelColor(card.batLevel) : Theme.series.bat }] : []
         }
         Rectangle { visible: card.bat !== null; Layout.fillWidth: true; height: 1; color: Theme.line }
         Repeater {

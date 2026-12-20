@@ -18,7 +18,7 @@ jobs:
             qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qt6-tools-dev libgl-dev \
             qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
             qml6-module-qtquick-shapes qml6-module-qtquick-window qml6-module-qtquick-templates \
-            qml6-module-qtqml-workerscript
+            qml6-module-qtqml-workerscript qml6-module-qtquick-effects
       - uses: actions/checkout@v4
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release

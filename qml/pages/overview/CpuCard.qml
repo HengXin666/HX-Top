@@ -31,12 +31,11 @@ Card {
         Chart {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            lines: [{ key: "gpu", series: "gpu", main: false }, { key: "cpu", series: "cpu", main: true }]
+            lines: [{ key: "gpu", name: "显卡", series: "gpu", main: false }, { key: "cpu", name: "处理器", series: "cpu", main: true }]
             marks: [{ v: card.high * 100, color: Theme.levelHigh }]
         }
         RowLayout {
             Layout.fillWidth: true
-            Text { text: "84 秒前"; color: Theme.textFaint; font.pixelSize: 10 }
             Item { Layout.fillWidth: true }
             Rectangle { width: 8; height: 2; color: Theme.series.cpu }
             Text { text: "处理器"; color: Theme.textFaint; font.pixelSize: 10 }
@@ -44,7 +43,6 @@ Card {
             Text { text: "显卡"; color: Theme.textFaint; font.pixelSize: 10 }
             Text { text: "虚线: 警戒线 " + (card.high * card.n).toFixed(1) + " 核"; color: Theme.levelHigh; font.pixelSize: 10 }
             Item { Layout.fillWidth: true }
-            Text { text: "现在"; color: Theme.textFaint; font.pixelSize: 10 }
         }
         HeatStrip {
             Layout.fillWidth: true

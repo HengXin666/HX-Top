@@ -15,6 +15,7 @@ QtObject {
         { id: "problems", title: "问题清单", en: "PROBLEMS", kana: "もんだい", group: "pages", file: "pages/ProblemsPage.qml", badge: "problems" },
         { id: "origins", title: "来源", en: "ORIGINS", kana: "きっかけ", group: "pages", file: "pages/OriginsPage.qml", badge: "origins" },
         { id: "processes", title: "进程", en: "PROCESSES", kana: "プロセス", group: "pages", file: "pages/ProcessesPage.qml", badge: "processes" },
+        { id: "history", title: "历史", en: "HISTORY", kana: "れきし", group: "pages", file: "pages/HistoryPage.qml", badge: "" },
         { id: "apps", title: "应用", en: "APPS", kana: "アプリ", group: "pages", file: "pages/AppsPage.qml", badge: "" },
         { id: "storage", title: "存储", en: "STORAGE", kana: "ストレージ", group: "pages", file: "pages/StoragePage.qml", badge: "storage" },
         { id: "cpu", title: "处理器", en: "CPU", kana: "プロセッサ", group: "devices", file: "pages/DevicePage.qml", badge: "cpu" },

@@ -76,6 +76,19 @@ public:
     Q_INVOKABLE QVariantList series(const QString &key) const;
     // the same history without a copy, for C++ charts (SeriesPlot); empty for an unknown key
     const std::deque<double> &history(const QString &key) const;
+    // the time (ms since the epoch) of each history sample, oldest first, aligned with history() at the newest end
+    const std::deque<qint64> &times() const { return times_; }
+    // a history value in its unit: cpu as busy cores (and percent), mem/swap/vram as bytes, rates as bytes/s,
+    // temperatures in °C, power in W, the rest in percent
+    Q_INVOKABLE QString formatValue(const QString &key, double v) const;
+    // what a chart's y axis counts for this key: the factor from the stored value and whether steps follow 1024
+    struct Axis {
+        double scale = 1;
+        double base = 10;
+        QString unit;
+    };
+    Axis axisFor(const QString &key) const;
+    QString formatAxis(const QString &key, double display) const;
     Q_INVOKABLE double peak(const QString &key) const;
     Q_INVOKABLE double mean(const QString &key) const;
     // "normal", "elevated", "high" or "critical" for a value of a metric in core/health.h ("cpuTemp", "fsAvail")
@@ -131,6 +144,7 @@ private:
     std::shared_ptr<const HxData> data_;
     QVariantMap dev_, summary_, badges_;
     std::map<QString, std::deque<double>> hist_;
+    std::deque<qint64> times_;
     QString mood_ = "sleepy", moodWhy_;
     QString flashMood_, flashWhy_;
     qint64 flashUntil_ = 0;
