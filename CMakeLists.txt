@@ -21,7 +21,7 @@ add_subdirectory(src/core)
 include(FetchContent)
 FetchContent_Declare(HxUiQt
     GIT_REPOSITORY https://github.com/HengXin666/HX-UI-Qt.git
-    GIT_TAG v0.3.2
+    GIT_TAG v0.3.3
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(HxUiQt)
 

@@ -30,8 +30,10 @@ class SeriesPlot : public QQuickItem {
     Q_PROPERTY(qreal fillAlpha MEMBER fillAlpha_ WRITE setFillAlpha NOTIFY changed)
     Q_PROPERTY(bool axes MEMBER axes_ WRITE setAxes NOTIFY changed)
     // [{y, label}] in plot coordinates, bottom (0) first; [{x, label}] newest ("现在") first
-    Q_PROPERTY(QVariantList yTicks READ yTicks NOTIFY ticksChanged)
-    Q_PROPERTY(QVariantList xTicks READ xTicks NOTIFY ticksChanged)
+    // separate signals: Chart.qml sizes its left gutter from the y labels, which moves this item and changes only
+    // the x ticks; one shared signal fed that back into the gutter binding (a binding loop)
+    Q_PROPERTY(QVariantList yTicks READ yTicks NOTIFY yTicksChanged)
+    Q_PROPERTY(QVariantList xTicks READ xTicks NOTIFY xTicksChanged)
     // bumps on every repaint, so a hover readout bound to it follows new samples
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
 
@@ -59,7 +61,8 @@ public:
 
 signals:
     void changed();
-    void ticksChanged();
+    void yTicksChanged();
+    void xTicksChanged();
     void revisionChanged();
 
 protected:

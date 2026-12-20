@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "core/history/timer.h"
 
@@ -95,12 +96,15 @@ QVariant HistoryService::gather() {
         memTotal = double(b.memTotal);
     }
     QVariantList times, avg, peak, mem, gaps;
+    // a slot nobody recorded is NaN, which HX-UI-Qt's AreaChart draws as a break in the line, not as 0
+    const double none = std::numeric_limits<double>::quiet_NaN();
     for (int i = 0; i < n; ++i) {
+        const bool gap = secs[i] <= 0;
         times << double((start + (i + 1) * step) * 1000);
-        avg << (secs[i] > 0 ? cpuAvg[i] / secs[i] : 0.0);
-        peak << cpuMax[i];
-        mem << memMax[i];
-        gaps << (secs[i] <= 0);
+        avg << (gap ? none : cpuAvg[i] / secs[i]);
+        peak << (gap ? none : cpuMax[i]);
+        mem << (gap ? none : memMax[i]);
+        gaps << gap;
     }
     auto snaps = h::readSnapshots(dir, start, now);
     QVariantList list;
