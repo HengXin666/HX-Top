@@ -227,6 +227,12 @@ void Hx::apply(std::shared_ptr<Frame> f) {
         push("bat", d.bats[0].charge.value_or(0) * 100.0);
     if (d.cpu && d.cpu->temp)
         push("ctemp", *d.cpu->temp);
+    // the first frame has no earlier reading to take CPU and I/O rates from: it would start every line (and the
+    // hover readout) at a false 0, so the history starts with the second frame
+    if (times_.size() == 1 && d.cpu && d.cpu->total == 0) {
+        times_.clear();
+        hist_.clear();
+    }
     bool fresh = bool(f->hx);
     if (fresh)
         data_ = f->hx;
