@@ -261,10 +261,13 @@ void SeriesPlot::layout() {
             }
         }
     }
-    if (ys != yTicks_ || xs != xTicks_) {
+    if (ys != yTicks_) {
         yTicks_ = ys;
+        emit yTicksChanged();
+    }
+    if (xs != xTicks_) {
         xTicks_ = xs;
-        emit ticksChanged();
+        emit xTicksChanged();
     }
 }
 
