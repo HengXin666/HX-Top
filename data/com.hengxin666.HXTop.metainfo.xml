@@ -52,6 +52,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.7" date="2026-12-20">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.7</url>
+      <description translate="no">
+        <p>On the History page, minutes that were not recorded (HX-Top and the timer were both off) now break the line instead of dropping it to zero, and hovering one says it was not recorded. Fixes a chart binding loop warning that a running window logged every few minutes.</p>
+      </description>
+    </release>
     <release version="0.3.6" date="2026-12-20">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.6</url>
       <description translate="no">
