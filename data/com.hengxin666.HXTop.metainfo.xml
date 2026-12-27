@@ -52,6 +52,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.8" date="2026-12-28">
+      <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.8</url>
+      <description translate="no">
+        <p>New app icon: the blog mascot in chibi form, holding up a CPU monitor.</p>
+      </description>
+    </release>
     <release version="0.3.7" date="2026-12-20">
       <url type="details">https://github.com/HengXin666/HX-Top/releases/tag/v0.3.7</url>
       <description translate="no">
