@@ -224,6 +224,8 @@ int runRecord(Args args, bool json) {
         return recordEnable(std::clamp(opt(args, "--every", 60), 15LL, 3600LL));
     if (has(args, "--disable"))
         return recordDisable();
+    if (rewriteStaleService())
+        reloadUnits();
     auto r = recordOnce(history::dir(), QDateTime::currentMSecsSinceEpoch());
     if (has(args, "--quiet"))
         return 0;
