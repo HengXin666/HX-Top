@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 
 namespace fs = std::filesystem;
 
@@ -36,6 +37,19 @@ int systemctl(const QStringList &args) {
     return p.exitCode();
 }
 
+std::string serviceText(const std::string &exe) {
+    // An AppImage runs as the program plus a FUSE server that unmounts once the program exits; the default
+    // KillMode kills that server with the rest of the cgroup when the oneshot ends, leaving a dead mount per run
+    return "[Unit]\nDescription=HX-Top: record CPU and memory history and the top processes\n\n"
+           "[Service]\nType=oneshot\nExecStart=\"" +
+           exe + "\" record --quiet\nKillMode=process\nNice=19\nIOSchedulingClass=idle\nLogLevelMax=warning\n";
+}
+
+std::string readAll(const fs::path &p) {
+    std::ifstream in(p);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
 } // namespace
 
 std::string selfExe() {
@@ -65,9 +79,7 @@ std::string enableTimer(int everySecs) {
     fs::create_directories(unitDir(), ec);
     {
         std::ofstream svc(unitFile(".service"), std::ios::trunc);
-        svc << "[Unit]\nDescription=HX-Top: record CPU and memory history and the top processes\n\n"
-            << "[Service]\nType=oneshot\nExecStart=\"" << selfExe() << "\" record --quiet\n"
-            << "Nice=19\nIOSchedulingClass=idle\nLogLevelMax=warning\n";
+        svc << serviceText(selfExe());
         std::ofstream tm(unitFile(".timer"), std::ios::trunc);
         tm << "[Unit]\nDescription=HX-Top: record history while HX-Top is closed\n\n"
            << "[Timer]\nOnBootSec=" << everySecs << "s\nOnUnitActiveSec=" << everySecs << "s\nAccuracySec=5s\n\n"
@@ -79,6 +91,23 @@ std::string enableTimer(int everySecs) {
         systemctl({QStringLiteral("enable"), QStringLiteral("--now"), timerName()}) != 0)
         return "systemctl --user enable failed; units are in " + unitDir().string();
     return {};
+}
+
+bool rewriteStaleService() {
+    const auto path = unitFile(".service");
+    const auto exe = selfExe();
+    const auto old = readAll(path);
+    if (old.find("ExecStart=\"" + exe + "\" record --quiet\n") == std::string::npos)
+        return false;
+    const auto want = serviceText(exe);
+    if (old == want)
+        return false;
+    std::ofstream(path, std::ios::trunc) << want;
+    return true;
+}
+
+void reloadUnits() {
+    systemctl({QStringLiteral("daemon-reload")});
 }
 
 std::string disableTimer() {
