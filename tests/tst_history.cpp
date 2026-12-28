@@ -3,6 +3,10 @@
 
 #include "core/history/history.h"
 #include "core/history/recorder.h"
+#include "core/history/timer.h"
+
+#include <fstream>
+#include <sstream>
 
 using namespace hx::history;
 
@@ -18,6 +22,13 @@ Reading reading(std::int64_t tMs, std::uint64_t total, std::uint64_t idle, std::
     r.memAvail = 6ull << 30;
     r.procs = std::move(procs);
     return r;
+}
+
+std::string slurp(const std::filesystem::path &p) {
+    std::ifstream in(p);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
 }
 
 Details fake(int pid) {
@@ -201,6 +212,34 @@ private slots:
         int fd = lockWriter(dir);
         QVERIFY(fd >= 0);
         unlockWriter(fd);
+    }
+
+    // An AppImage runs as two processes: the program and the FUSE server that unmounts after it exits.
+    // systemd's default KillMode kills the server with the oneshot's cgroup and leaves a dead mount each run (#58).
+    void recordServiceLetsTheAppImageUnmountAndOldUnitsAreRewritten() {
+        QTemporaryDir tmp;
+        qputenv("XDG_CONFIG_HOME", tmp.path().toUtf8());
+        qputenv("APPIMAGE", "/opt/HX-Top.AppImage");
+        const auto svc = std::filesystem::path(tmp.path().toStdString()) / "systemd/user/hx-top-record.service";
+        std::filesystem::create_directories(svc.parent_path());
+        const std::string old = "[Unit]\nDescription=HX-Top: record CPU and memory history and the top processes\n\n"
+                                "[Service]\nType=oneshot\nExecStart=\"/opt/HX-Top.AppImage\" record --quiet\n"
+                                "Nice=19\nIOSchedulingClass=idle\nLogLevelMax=warning\n";
+        std::ofstream(svc) << old;
+
+        QVERIFY(rewriteStaleService());
+        const auto now = slurp(svc);
+        QVERIFY(now.find("ExecStart=\"/opt/HX-Top.AppImage\" record --quiet\n") != std::string::npos);
+        QVERIFY(now.find("KillMode=process\n") != std::string::npos);
+        QVERIFY(!rewriteStaleService());
+
+        // a unit that runs another binary (a dev build recording by hand) is left alone
+        std::ofstream(svc, std::ios::trunc) << old;
+        qputenv("APPIMAGE", "/home/me/build/hx-top");
+        QVERIFY(!rewriteStaleService());
+        QCOMPARE(slurp(svc), old);
+        qunsetenv("APPIMAGE");
+        qunsetenv("XDG_CONFIG_HOME");
     }
 };
 
